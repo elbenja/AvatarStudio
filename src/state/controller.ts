@@ -4,6 +4,7 @@ import type { CharacterId, Mood } from '../avatar/types';
 import { useDownloads, type SaveState } from '../hooks/useDownloads';
 import { usePrefersReducedMotion } from '../hooks/useMediaQuery';
 import { useStudio, type StudioState } from './studio';
+import { track } from '../analytics';
 
 /** What a layout template receives: the state, named actions, and the downloads. Templates own no studio state. */
 export interface StudioController {
@@ -32,7 +33,7 @@ export function useStudioController(onDownloaded?: () => void): StudioController
   const downloads = useDownloads(character, onDownloaded);
 
   const actions = useMemo<StudioController['actions']>(() => ({
-    setWho: (who) => dispatch({ type: 'who', who }),
+    setWho: (who) => { track('pick', characterById(who).slug); dispatch({ type: 'who', who }); },
     setMood: (mood) => dispatch({ type: 'mood', mood }),
     nextMood: () => dispatch({ type: 'nextMood' }),
     setMoving: (moving) => dispatch({ type: 'moving', moving }),

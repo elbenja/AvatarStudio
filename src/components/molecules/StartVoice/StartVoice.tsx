@@ -1,4 +1,5 @@
 import { useCallback, useId, useRef, useState } from 'react';
+import { track } from '../../../analytics';
 import { Button } from '../../atoms/Button/Button';
 import { Popover } from '../Popover/Popover';
 import './StartVoice.css';
@@ -37,7 +38,7 @@ export function StartVoice() {
         aria-haspopup="dialog"
         aria-expanded={open}
         aria-controls={open ? popId : undefined}
-        onClick={() => setOpen((o) => !o)}
+        onClick={() => { if (!open) track('voice-open'); setOpen((o) => !o); }}
       />
     </div>
   );

@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import type { Character } from '../avatar/characters';
+import { track } from '../analytics';
 
 export type SaveState = 'idle' | 'busy' | 'saved' | 'started' | 'failed';
 export type DownloadKind = 'png' | 'html';
@@ -39,6 +40,7 @@ export function useDownloads(character: Character, onDone?: () => void) {
         ? await save(character.png, `${character.slug}.png`)
         : await save(character.html, `${character.slug}-avatar.html`);
       busy.current[kind] = false;
+      if (result === 'started') track(`download-${kind}`, character.slug);
       setState((s) => ({ ...s, [kind]: result }));
       onDone?.();
       timers.current[kind] = window.setTimeout(() => setState((s) => ({ ...s, [kind]: 'idle' })), RESULT_MS);
