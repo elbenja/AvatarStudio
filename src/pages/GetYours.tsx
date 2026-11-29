@@ -1,11 +1,7 @@
-import { StrictMode } from 'react';
-import { createRoot } from 'react-dom/client';
 import { GetYours } from '../components/templates/GetYours/GetYours';
 import { sendBrief, type Brief } from '../brief';
-import { startAnalytics, track } from '../analytics';
-import '../styles/global.css';
-
-startAnalytics();
+import { track } from '../analytics';
+import { STUDIO_URL } from '../router';
 
 /** Counts whether each brief got through. A bot caught by the form's trap never reaches here. */
 const send = (brief: Brief) => sendBrief(brief).then(
@@ -13,9 +9,7 @@ const send = (brief: Brief) => sendBrief(brief).then(
   (err) => { track('brief-failed'); throw err; },
 );
 
-// The commission page (/get-yours.html), where the studio's "Get yours" buttons lead.
-createRoot(document.getElementById('root')!).render(
-  <StrictMode>
-    <GetYours onSend={send} studioHref={import.meta.env.BASE_URL} />
-  </StrictMode>,
-);
+/** The commission page (/get-yours.html), where the studio's "Get yours" buttons lead. */
+export function GetYoursPage() {
+  return <GetYours onSend={send} studioHref={STUDIO_URL} />;
+}

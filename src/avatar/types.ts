@@ -53,7 +53,8 @@ export interface AvatarModule {
   boot(host: AvatarHost): void;
 }
 
-export interface MountOptions {
+/** How one stage shows a character. A sculpted character is shared by every stage, so each brings its own view. */
+export interface AvatarView {
   background?: string;
   /** Head room around the character: 1 fits it exactly, larger values leave more air. */
   pad?: number;
@@ -62,12 +63,15 @@ export interface MountOptions {
    * measured from the camera, to face whichever side of the screen it is on; 'ignore' never watches it.
    */
   pointer?: 'lean' | 'face' | 'ignore';
-  /** The first frames are on screen. */
-  onReady?: () => void;
   /** The camera was turned, in whole degrees. */
   onTurn?: (degrees: number) => void;
   /** The character changed emotion on its own, e.g. a tap on it returns it to neutral. */
   onEmotion?: (mood: Mood) => void;
+}
+
+export interface MountOptions extends AvatarView {
+  /** The first frames are on screen. */
+  onReady?: () => void;
 }
 
 export interface AvatarHandle {
@@ -78,6 +82,10 @@ export interface AvatarHandle {
   setBounce(bounce: number): void;
   getTurn(): number;
   setTurn(degrees: number): void;
+  /** Shows the character another way: a new stage has taken it. The camera goes back to where it started. */
+  setView(view: AvatarView): void;
+  /** A still copy of the current frame, for a stage to keep while the character is away. */
+  snapshot(): HTMLCanvasElement;
   pause(): void;
   resume(): void;
   destroy(): void;

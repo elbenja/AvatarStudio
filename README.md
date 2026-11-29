@@ -97,6 +97,9 @@ src/components/
                          BriefForm, Pitch
   templates/             DesktopStudio, MobileStudio, Onboarding, GetYours: layout only, no studio state
 src/state/               One reducer for the studio, and the controller both templates receive
+src/avatar/pool.ts       One sculpted copy of each character for the whole app; every Stage leases from it
+src/router.ts            The studio and Get yours are one app: links between them swap the page in place
+src/App.tsx              Picks the page from the path
 src/pages/Studio.tsx     Owns the state and picks the template at 960px
 src/pages/GetYours.tsx   The commission page; src/brief.ts sends its form
 google/brief-inbox.gs    Apps Script that receives a brief: a Sheet row and an email

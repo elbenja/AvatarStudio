@@ -1,10 +1,10 @@
 import { useEffect, useRef, useState, type CSSProperties } from 'react';
 import FRAMING from 'virtual:avatar/framing';
 import { CHARACTERS, characterById } from '../../../avatar/characters';
-import { loadAvatar, mountAvatar, whenQuiet } from '../../../avatar/mount';
+import { leaseAvatar, warmAvatars } from '../../../avatar/pool';
 import { OrbitLoader } from '../../atoms/OrbitLoader/OrbitLoader';
 import { Sweep } from '../../atoms/Sweep/Sweep';
-import type { AvatarHandle, CharacterId, Mood, MountOptions } from '../../../avatar/types';
+import type { AvatarHandle, AvatarView, CharacterId, Mood } from '../../../avatar/types';
 import './Stage.css';
 
 export interface StageProps {
@@ -15,7 +15,7 @@ export interface StageProps {
   bounce?: number;
   turn: number;
   paused?: boolean;
-  /** False keeps the poster and holds off sculpting, e.g. while the studio waits behind the onboarding card. */
+  /** False holds off asking for the character, e.g. while the studio waits behind the onboarding card. */
   live?: boolean;
   /** Clear colour of the 3D canvas. */
   background?: string;
@@ -23,8 +23,8 @@ export interface StageProps {
   sweep?: boolean;
   /** Head room around the character (1 = tight). */
   pad?: number;
-  /** How the character answers the pointer: lean toward it (the default), turn to face it, or ignore it. Read once, when a character is sculpted. */
-  pointer?: MountOptions['pointer'];
+  /** How the character answers the pointer: lean toward it (the default), turn to face it, or ignore it. Read when a character comes on. */
+  pointer?: AvatarView['pointer'];
   /** Once the character on stage is up, sculpt the others in the background, so picking one is instant. */
   warm?: boolean;
   onTurn?: (degrees: number) => void;
@@ -35,17 +35,17 @@ export interface StageProps {
 interface Applied { mood: Mood; moving: boolean; speed: number; bounce: number; turn: number }
 type PerCharacter<T> = Partial<Record<CharacterId, T>>;
 
-/** Sculpting blocks the main thread for a moment: give the loader a frame to paint first. */
-const BOOT_DELAY_MS = 120;
 const BACKGROUND = '#f6f6f6';
+/** A little longer than the slot's fade in Stage.css: a character leaves the stage before it is given back. */
+const LEAVE_MS = 240;
 
 /**
- * The live character. Each character gets its own slot and WebGL canvas, booted the first time it is picked
- * and kept afterwards, so coming back to one is instant. Only the character on stage renders, and only while
- * the stage is on screen and the tab is visible. Until its first frames are drawn, the orbit loader holds
- * its place; if WebGL is missing or the sculpt fails, a still poster stands in for the character.
- * With `warm`, the others are sculpted one at a time while the page is quiet, and draw their first frames
- * unseen (which compiles their shaders) before they pause.
+ * The live character. Characters are sculpted once for the whole app (see avatar/pool.ts); the stage leases the one
+ * it shows and gives it back when another comes on, so a character already seen anywhere is here at once. Only the
+ * character on stage renders, and only while the stage is on screen and the tab is visible. Until it arrives, the
+ * orbit loader holds its place; if WebGL is missing or the sculpt fails, a still poster stands in. If another stage
+ * takes the character while this one shows it, its last frame stays here until it is back.
+ * With `warm`, the other characters are sculpted in the background while the page is quiet.
  */
 export function Stage(props: StageProps) {
   const { who, pad = 1.12, live = true, warm = false, background = BACKGROUND, sweep: sweepOn = true } = props;
@@ -56,57 +56,21 @@ export function Stage(props: StageProps) {
   const slots = useRef<PerCharacter<HTMLDivElement | null>>({});
   const handles = useRef<PerCharacter<AvatarHandle>>({});
   const applied = useRef<PerCharacter<Applied>>({});
-  const booting = useRef<PerCharacter<boolean>>({});
-  /** The same as `ready`, readable from run() without waiting for a render. */
-  const drawn = useRef<PerCharacter<boolean>>({});
+  /** Characters on their way out: each gives its character back now. */
+  const leaving = useRef<PerCharacter<() => void>>({});
   const visible = useRef(true);
   const gone = useRef(false);
 
-  const [ready, setReady] = useState<PerCharacter<boolean>>({});
+  /** Characters in their slot: live, or as a still while another stage has them. */
+  const [here, setHere] = useState<PerCharacter<boolean>>({});
   const [failed, setFailed] = useState<PerCharacter<boolean>>({});
 
-  /** Only the character on stage keeps rendering; the others hold their last frame once they have drawn one. */
+  /** Only the character on stage keeps rendering; one on its way out holds its last frame. */
   const run = () => {
-    const awake = latest.current.live !== false && !document.hidden;
+    const awake = latest.current.live !== false && !document.hidden && visible.current;
     for (const [id, h] of Object.entries(handles.current) as [CharacterId, AvatarHandle][]) {
-      const onStage = id === latest.current.who && visible.current;
-      if (awake && (onStage || !drawn.current[id])) h.resume();
+      if (awake && id === latest.current.who) h.resume();
       else h.pause();
-    }
-  };
-
-  /** Downloads and sculpts a character into its slot. Sculpting blocks the main thread for a moment. */
-  const boot = async (id: CharacterId, stillWanted: () => boolean) => {
-    booting.current[id] = true;
-    try {
-      const mod = await loadAvatar(id);
-      const slot = slots.current[id];
-      if (!stillWanted() || gone.current || !slot) return;
-      handles.current[id] = mountAvatar(slot, id, mod, {
-        background,
-        pad,
-        pointer: latest.current.pointer,
-        onReady: () => {
-          if (gone.current) return;
-          drawn.current[id] = true;
-          setReady((r) => ({ ...r, [id]: true }));
-          run();
-        },
-        onTurn: (deg) => { if (latest.current.who === id) latest.current.onTurn?.(deg); },
-        onEmotion: (mood) => {
-          if (latest.current.who !== id) return;
-          applied.current[id] = { ...applied.current[id]!, mood };
-          latest.current.onMood?.(mood);
-        },
-      });
-      run();
-      apply(id);
-    } catch (err) {
-      // No WebGL, or the sculpt failed: the poster stays as the character.
-      console.warn(`[stage] ${id} could not start`, err);
-      setFailed((f) => ({ ...f, [id]: true }));
-    } finally {
-      booting.current[id] = false;
     }
   };
 
@@ -125,7 +89,7 @@ export function Stage(props: StageProps) {
     applied.current[id] = now;
   };
 
-  // Lifetime: pause off screen and in background tabs; free every GL context on unmount.
+  // Lifetime: pause off screen and in background tabs.
   useEffect(() => {
     gone.current = false;
     const onVisibility = () => run();
@@ -139,49 +103,78 @@ export function Stage(props: StageProps) {
       gone.current = true;
       document.removeEventListener('visibilitychange', onVisibility);
       io.disconnect();
-      Object.values(handles.current).forEach((h) => h.destroy());
-      handles.current = {};
-      applied.current = {};
-      booting.current = {};
-      drawn.current = {};
+      Object.values(leaving.current).forEach((leave) => leave());
     };
     // run reads refs only.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
-  // A new character on stage: boot it if it has never been on.
+  // The character on stage: lease it for as long as it is the one shown.
   useEffect(() => {
-    run();
-    if (!live || handles.current[who] || booting.current[who] || failed[who]) return;
+    const slot = slots.current[who];
+    if (!live || !slot) return;
+    // Picked again while still on its way out.
+    leaving.current[who]?.();
 
-    let cancelled = false;
-    const timer = window.setTimeout(() => boot(who, () => !cancelled), BOOT_DELAY_MS);
-    return () => { cancelled = true; clearTimeout(timer); };
+    let still: HTMLCanvasElement | null = null;
+    const release = leaseAvatar(who, {
+      box: slot,
+      view: {
+        background,
+        pad,
+        pointer: latest.current.pointer,
+        onTurn: (deg) => { if (latest.current.who === who) latest.current.onTurn?.(deg); },
+        onEmotion: (mood) => {
+          if (latest.current.who !== who) return;
+          applied.current[who] = { ...applied.current[who]!, mood };
+          latest.current.onMood?.(mood);
+        },
+      },
+      onHold: (handle) => {
+        still?.remove();
+        still = null;
+        handles.current[who] = handle;
+        // It comes as its last stage left it: push everything.
+        delete applied.current[who];
+        apply(who);
+        run();
+        setHere((h) => ({ ...h, [who]: true }));
+      },
+      onLost: (frame) => {
+        delete handles.current[who];
+        still = frame;
+        slot.append(frame);
+      },
+      onFail: () => setFailed((f) => ({ ...f, [who]: true })),
+    });
+
+    return () => {
+      const leave = () => {
+        clearTimeout(timer);
+        delete leaving.current[who];
+        delete handles.current[who];
+        release();
+        still?.remove();
+        if (!gone.current) setHere((h) => ({ ...h, [who]: false }));
+      };
+      // The slot fades out first. A stage that is going away or put away gives the character back at once.
+      const timer = window.setTimeout(leave, LEAVE_MS);
+      leaving.current[who] = leave;
+      if (gone.current || latest.current.live === false) leave(); else run();
+    };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [who, live]);
 
-  // Warm up: once the character on stage has drawn, sculpt the next one that has never been on, in the order they
-  // are listed (the card's parade order), while the page is quiet. Each one that draws brings this round again.
-  const stageDrawn = !!ready[who];
+  const onStage = !!here[who];
   useEffect(() => {
-    if (!warm || !live || !stageDrawn) return;
-    if (CHARACTERS.some(({ id }) => booting.current[id])) return;
-    const start = CHARACTERS.findIndex((c) => c.id === who);
-    const next = [...CHARACTERS.slice(start + 1), ...CHARACTERS.slice(0, start)]
-      .map((c) => c.id)
-      .find((id) => !handles.current[id] && !failed[id]);
-    if (!next) return;
-    // Once started, a warm boot finishes even if the effect re-runs: the character may be picked mid-sculpt.
-    return whenQuiet(() => { if (!handles.current[next] && !booting.current[next]) boot(next, () => true); });
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [warm, live, stageDrawn, who, ready, failed]);
+    if (warm && live && onStage) return warmAvatars(who);
+  }, [warm, live, onStage, who]);
 
   // Every render: forward the controls to the character on stage.
   useEffect(() => apply(who));
 
   const character = characterById(who);
-  const isReady = !!ready[who];
-  const waiting = live && !isReady && !failed[who];
+  const waiting = live && !here[who] && !failed[who];
 
   return (
     <div ref={rootRef} className="sd-stage" role="img" aria-label={`${character.title}, live 3D character. Drag to turn, tap to hop.`}>
@@ -202,7 +195,7 @@ export function Stage(props: StageProps) {
         <div
           key={id}
           ref={(el) => { slots.current[id] = el; }}
-          className={'sd-slot' + (id === who && ready[id] ? ' is-live' : '')}
+          className={'sd-slot' + (id === who && here[id] ? ' is-live' : '')}
         />
       ))}
 
