@@ -1,5 +1,5 @@
-import { Spherical, Vector3 } from 'three';
-import type { AvatarHandle, AvatarHost, AvatarModule, CharacterId, Mood, MountOptions } from './types';
+import { Color, Spherical, Vector3 } from 'three';
+import type { AvatarHandle, AvatarHost, AvatarModule, AvatarView, CharacterId, Mood, MountOptions } from './types';
 
 /**
  * Each character is its own chunk: the studio only downloads and sculpts the one on stage.
@@ -17,6 +17,7 @@ const LEAN = 0.28;
 /** How long a tap keeps the character smiling and waving. */
 const CHEER_MS = 2000;
 
+/** Downloads a character's module, without sculpting it. */
 export function loadAvatar(id: CharacterId): Promise<AvatarModule> {
   return loaders[id]();
 }
@@ -71,6 +72,9 @@ export function mountAvatar(el: HTMLElement, id: CharacterId, mod: AvatarModule,
   let paused = false;
   let ready = false;
   let destroyed = false;
+  let view: AvatarView = opts;
+  /** The page's own pointer listener, kept to recentre the character for a stage that ignores the pointer. */
+  let point: EventListener | null = null;
 
   const host: AvatarHost = {
     get w() { return Math.max(2, el.clientWidth); },
@@ -86,10 +90,10 @@ export function mountAvatar(el: HTMLElement, id: CharacterId, mod: AvatarModule,
       // box on the page, so hand them coordinates inside that box, clamped to its edges: the character turns
       // toward the pointer wherever it is, and never past its full turn.
       if (type === 'pointermove') {
-        // Never told where the pointer is, the character keeps looking straight ahead.
-        if (opts.pointer === 'ignore') return;
-        const inner = fn;
+        const inner = point = fn;
         fn = ((e: PointerEvent) => {
+          // Never told where the pointer is, the character keeps looking straight ahead.
+          if (view.pointer === 'ignore') return;
           const r = el.getBoundingClientRect();
           const clientX = Math.min(Math.max(e.clientX - r.left, 0), r.width);
           const clientY = Math.min(Math.max(e.clientY - r.top, 0), r.height);
@@ -118,11 +122,11 @@ export function mountAvatar(el: HTMLElement, id: CharacterId, mod: AvatarModule,
       return ui.querySelector<HTMLElement>('#' + elementId);
     },
     framing() {
-      const pad = opts.pad ?? 1.06;
+      const pad = view.pad ?? 1.06;
       return { V: Math.max(mod.meta.tall * pad, (mod.meta.wide * host.h) / host.w), panel: 0 };
     },
     lean(x) {
-      if (opts.pointer !== 'face' || !host.api) return x * LEAN;
+      if (view.pointer !== 'face' || !host.api) return x * LEAN;
       // With the camera off to one side, the pages' small turn only reaches one side of the screen.
       // Reach past the camera's angle on the far side, so left and right mirror each other on screen.
       const az = Math.min(Math.max(host.api.controls.getAzimuthalAngle(), -Math.PI / 2), Math.PI / 2);
@@ -143,7 +147,7 @@ export function mountAvatar(el: HTMLElement, id: CharacterId, mod: AvatarModule,
   let mood: Mood = -1;
   const moodObserver = new MutationObserver(() => {
     const now = api.buttons.findIndex((b) => b.getAttribute('aria-pressed') === 'true');
-    if (now !== mood) { mood = now; opts.onEmotion?.(now); }
+    if (now !== mood) { mood = now; view.onEmotion?.(now); }
   });
   moodObserver.observe(ui, { subtree: true, attributeFilter: ['aria-pressed'] });
 
@@ -162,18 +166,25 @@ export function mountAvatar(el: HTMLElement, id: CharacterId, mod: AvatarModule,
     tapFrom = null;
   });
 
-  const resize = new ResizeObserver(() => { if (!destroyed) resizers.forEach((fn) => fn()); });
+  // Resizing a WebGL canvas clears it: draw again at once, so the cleared frame is never the one painted.
+  const refit = () => {
+    resizers.forEach((fn) => fn());
+    (frame as ((time: number) => void) | null)?.(performance.now());
+  };
+  const resize = new ResizeObserver(() => { if (!destroyed) refit(); });
   resize.observe(el);
 
   const getTurn = () => Math.round((api.controls.getAzimuthalAngle() * 180) / Math.PI);
   let lastTurn: number | null = null;
   api.controls.addEventListener('change', () => {
     const deg = getTurn();
-    if (deg !== lastTurn) { lastTurn = deg; opts.onTurn?.(deg); }
+    if (deg !== lastTurn) { lastTurn = deg; view.onTurn?.(deg); }
   });
 
   const sph = new Spherical();
   const offset = new Vector3();
+  const cameraHome = api.camera.position.clone();
+  const turnHome = getTurn();
 
   return {
     id,
@@ -194,6 +205,26 @@ export function mountAvatar(el: HTMLElement, id: CharacterId, mod: AvatarModule,
       api.camera.position.copy(api.controls.target).add(offset.setFromSpherical(sph));
       lastTurn = deg;
       api.controls.update();
+    },
+    setView(next) {
+      view = next;
+      clearTimeout(cheerTimer);
+      if (next.background) api.scene.background = new Color(next.background);
+      if (next.pointer === 'ignore') point?.({ pointerType: 'mouse', clientX: host.w / 2, clientY: host.h / 2 } as unknown as Event);
+      // The last stage's zoom and tilt do not follow the character to the next one.
+      lastTurn = turnHome;
+      api.camera.position.copy(cameraHome);
+      api.controls.update();
+      refit();
+    },
+    snapshot() {
+      const still = document.createElement('canvas');
+      still.width = stage.width;
+      still.height = stage.height;
+      // A WebGL frame only lasts until the browser has painted it: draw one now, and copy it in the same breath.
+      refit();
+      still.getContext('2d')?.drawImage(stage, 0, 0);
+      return still;
     },
     pause() {
       paused = true;

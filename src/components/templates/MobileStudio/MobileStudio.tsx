@@ -59,7 +59,7 @@ export function MobileStudio({ state, character, actions, downloads, live }: Stu
       </div>
 
       <div className={'sd-phone-stage' + lift}>
-        <Stage {...state} live={live} pad={1.1} sweep={false} onTurn={actions.setTurn} onMood={actions.setMood} />
+        <Stage {...state} live={live} warm pad={1.1} sweep={false} onTurn={actions.setTurn} onMood={actions.setMood} />
       </div>
       {/* The stage is inset and steps back under a sheet, so the glint sweeps the whole screen from here, behind the cards. */}
       <Sweep trigger={state.who} />

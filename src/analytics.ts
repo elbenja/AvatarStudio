@@ -19,3 +19,8 @@ export function track(event: string, detail?: string) {
   const path = detail ? `${event}-${detail}` : event;
   window.goatcounter?.count?.({ path, title: path, event: true });
 }
+
+/** Counts a view of the current page, for pages reached without loading a new document. */
+export function trackPage() {
+  window.goatcounter?.count?.({ path: location.pathname });
+}
