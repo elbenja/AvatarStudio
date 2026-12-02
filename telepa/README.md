@@ -16,7 +16,7 @@ Turn the Voice switch off on the start screen to play with buttons only.
 
 ## Hosted
 
-The site build copies Telepa's pages to `/telepa/`, and `api/telepa/[action].mjs` serves the same handlers (`handlers.mjs`) as a Vercel function. It needs `OPENAI_API_KEY` in the Vercel project's environment variables. The hosted page is open to anyone with the link and has no spend limit beyond a per-instance rate limit.
+The site build copies Telepa's pages to `/telepa/`, and the files in `api/telepa/` serve the same handlers (`handlers.mjs`) as Vercel functions. It needs `OPENAI_API_KEY` in the Vercel project's environment variables. The hosted page is open to anyone with the link and has no spend limit beyond a per-instance rate limit.
 
 ## How it works
 
