@@ -1,11 +1,24 @@
 /// <reference types="vitest/config" />
+import { cpSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { defineConfig } from 'vite';
 import react from '@vitejs/plugin-react';
 import { avatarSource } from './vite/avatar-source';
 
+// Telepa is a separate page in plain JavaScript: its files ship as they are under /telepa/.
+// Its API is the function in api/telepa.
+const telepa = {
+  name: 'telepa-static',
+  apply: 'build' as const,
+  closeBundle() {
+    for (const file of ['index.html', 'app.js', 'icons.js', 'style.css', 'tokens.css']) {
+      cpSync(fileURLToPath(new URL(`./telepa/${file}`, import.meta.url)), fileURLToPath(new URL(`./dist/telepa/${file}`, import.meta.url)));
+    }
+  },
+};
+
 export default defineConfig({
-  plugins: [react(), avatarSource({ dir: fileURLToPath(new URL('./html', import.meta.url)) })],
+  plugins: [react(), avatarSource({ dir: fileURLToPath(new URL('./html', import.meta.url)) }), telepa],
   build: {
     target: 'es2022',
     // three is one 500 kB library every character needs; it is split out and cached, not worth warning about.

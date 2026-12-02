@@ -14,6 +14,10 @@ Open http://127.0.0.1:4174. The server listens on loopback only. Voice and clues
 
 Turn the Voice switch off on the start screen to play with buttons only.
 
+## Hosted
+
+The site build copies Telepa's pages to `/telepa/`, and `api/telepa/[action].mjs` serves the same handlers (`handlers.mjs`) as a Vercel function. It needs `OPENAI_API_KEY` in the Vercel project's environment variables. The hosted page is open to anyone with the link and has no spend limit beyond a per-instance rate limit.
+
 ## How it works
 
 - **Voice** (`server.mjs`, `app.js`): GPT-Live-1.1 over WebRTC. The voice model only hosts. When the player answers, it delegates to the browser, which asks the engine for the next line and hands it back to be spoken. Tapped answers work at any time. Undo takes back the last answer, and the X on a clue removes that one answer (an opening question is asked again).

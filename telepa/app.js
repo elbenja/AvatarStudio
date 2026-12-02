@@ -1,4 +1,4 @@
-import { icon } from '/icons.js';
+import { icon } from './icons.js';
 
 const $ = id => document.getElementById(id);
 const canvas = $('canvas');
@@ -45,7 +45,7 @@ function toast(message, action) {
 function moveFor(turns) {
   const key = JSON.stringify(turns.map(turn => [turn.text, turn.answer]));
   if (!cache.has(key)) {
-    const pending = post('/api/move', { turns, domain: round.domain });
+    const pending = post('/api/telepa/move', { turns, domain: round.domain });
     pending.catch(() => cache.delete(key));
     cache.set(key, pending);
   }
@@ -329,7 +329,7 @@ async function connect() {
       sleep(5000),
     ]);
   }
-  const { sdp } = await post('/api/session', { sdp: peer.localDescription.sdp });
+  const { sdp } = await post('/api/telepa/session', { sdp: peer.localDescription.sdp });
   await peer.setRemoteDescription({ type: 'answer', sdp });
   await started;
 }
@@ -527,7 +527,7 @@ $('mic').addEventListener('click', () => {
 });
 
 try {
-  const response = await fetch('/api/status');
+  const response = await fetch('/api/telepa/status');
   const { live, ...rest } = await response.json();
   limits = rest;
   $('start').disabled = !live;
