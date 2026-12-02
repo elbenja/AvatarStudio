@@ -2,6 +2,7 @@ const $ = id => document.getElementById(id);
 let round;
 let timer;
 let retry;
+let questionLimit;
 
 async function request(path, data) {
   const response = await fetch(path, data === undefined ? {} : {
@@ -68,7 +69,7 @@ function render() {
   }));
   $('empty-clues').hidden = exclusions.length > 0;
   const questions = history.filter(({ move }) => move.kind === 'question').length + Number(current?.kind === 'question');
-  $('count').textContent = `Question ${questions} of 12`;
+  $('count').textContent = `Question ${questions} of ${round.sample ? 3 : questionLimit}`;
   $('correct').hidden = history.length === 0;
   $('correct').disabled = pending;
   $('end').textContent = done ? 'Play again' : 'End round';
@@ -174,7 +175,8 @@ $('sample').addEventListener('click', () => start(true));
 $('start').addEventListener('click', () => start(false));
 
 try {
-  const { live } = await request('/api/status');
+  const { live, questionLimit: limit } = await request('/api/status');
+  questionLimit = limit;
   $('start').hidden = !live;
   $('status').textContent = live ? 'Live chat' : 'Sample mode';
   if (live) $('notice').append(' Live clues are sent to OpenAI.');

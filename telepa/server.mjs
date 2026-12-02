@@ -5,6 +5,7 @@ const host = '127.0.0.1';
 const port = 4174;
 const origin = `http://${host}:${port}`;
 const key = process.env.OPENAI_API_KEY;
+const questionLimit = 20;
 const files = {
   '/': ['index.html', 'text/html'],
   '/app.js': ['app.js', 'text/javascript'],
@@ -40,9 +41,15 @@ How to choose a question:
   as "Is it a person?" or "Is it an animal?", depending on the answer. A no to
   the opening question can still fit a fictional or historical person.
 - If it is a real person, consider asking "Do you know this person personally?"
-  A yes can lead to "Is this person a family member?" or "Is this person your
-  teacher?" phrased as a guess if the clues are strong enough. For an animal,
-  "Is it your pet?" helps distinguish a personal pet from a general animal.
+  A yes can lead to "Is this person a family member?" or a question about work
+  or school. If the player confirms family, include a spouse and partner among
+  the likely answers. Ask "Is this person your spouse?" early, before asking
+  about aunts, uncles, or cousins. If the player confirms spouse, one short
+  follow-up can distinguish wife from another spouse label, then guess the
+  relationship. If the player says no to family, a partner may still fit.
+- Prefer questions that distinguish relationship groups instead of listing
+  relatives one by one. For an animal, "Is it your pet?" distinguishes a
+  personal pet from a general animal.
 
 What to avoid:
 - Never repeat or rephrase a question already asked. Check every question in
@@ -67,7 +74,7 @@ Any move naming a specific candidate is a guess, even when phrased as a question
 For example, return kind "guess" and text "Kettle" in place of "Is it a kettle?"
 For public figures and fictional characters, guess a specific name such as
 "Ada Lovelace" or "Sherlock Holmes". For someone the player knows personally,
-guess the relationship, such as "Your mom" or "Your teacher". For a pet, guess
+guess the relationship, such as "Your wife", "Your mom", or "Your teacher". For a pet, guess
 the relationship and animal type, such as "Your dog", without guessing its name.
 A description or recap of the clues is never a guess. When out of questions,
 concede if you have no specific answer that fits.
@@ -98,7 +105,7 @@ async function readTurn(req) {
     if (body.length > 16_384) throw new Error('Request too large');
   }
   const { turns } = JSON.parse(body);
-  if (!Array.isArray(turns) || turns.length > 13 ||
+  if (!Array.isArray(turns) || turns.length > questionLimit + 1 ||
       !turns.every(turn => turn && ['question', 'guess'].includes(turn.kind) &&
         typeof turn.text === 'string' && turn.text.length <= 240 &&
         typeof turn.answer === 'string' && isAllowedAnswer(turn))) {
@@ -106,7 +113,7 @@ async function readTurn(req) {
   }
   const questions = turns.filter(turn => turn.kind === 'question').length;
   const guesses = turns.length - questions;
-  if (questions > 12 || guesses > 1) throw new Error('Round ended');
+  if (questions > questionLimit || guesses > 1) throw new Error('Round ended');
   return { turns, questions, guesses };
 }
 
@@ -145,7 +152,7 @@ async function chooseMove(round, maxOutputTokens = 240, retryHint) {
       input: JSON.stringify({
         ...round,
         latestAnswer,
-        questionsRemaining: 12 - round.questions,
+        questionsRemaining: questionLimit - round.questions,
       }),
       text: { format: { type: 'json_schema', name: 'telepa_move', strict: true, schema } },
     }),
@@ -212,7 +219,7 @@ async function chooseMove(round, maxOutputTokens = 240, retryHint) {
   const ruledOut = latestAnswer
     ? [...new Set(move.ruledOut.map(item => item.trim().slice(0, 64)).filter(Boolean))].slice(0, 6)
     : [];
-  if (round.questions >= 12 && move.kind === 'question') {
+  if (round.questions >= questionLimit && move.kind === 'question') {
     return { kind: 'concede', text: 'You stumped me!', ruledOut };
   }
   const text = move.text.trim().slice(0, 240);
@@ -220,7 +227,7 @@ async function chooseMove(round, maxOutputTokens = 240, retryHint) {
     const key = questionKey(text);
     const description = /^(?:(?:a|an|the) )?(?:(?:real|public|famous|historical|fictional|well known|unknown|private|ordinary) )*(?:person|figure|character|individual)(?: |$)/;
     if (key.split(' ').length > 10 || description.test(key)) {
-      if (round.questions >= 12 || retryHint) return { kind: 'concede', text: 'You stumped me!', ruledOut };
+      if (round.questions >= questionLimit || retryHint) return { kind: 'concede', text: 'You stumped me!', ruledOut };
       return {
         failure: 'Telepa couldn’t find a specific answer. Retry this turn.',
         status: 502,
@@ -258,7 +265,7 @@ createServer(async (req, res) => {
   if (req.headers.host !== `${host}:${port}`) return json(res, 403, { error: 'Local access only.' });
   res.setHeader('X-Content-Type-Options', 'nosniff');
   res.setHeader('Content-Security-Policy', "default-src 'self'; frame-ancestors 'none'; base-uri 'none'");
-  if (req.method === 'GET' && req.url === '/api/status') return json(res, 200, { live: Boolean(key) });
+  if (req.method === 'GET' && req.url === '/api/status') return json(res, 200, { live: Boolean(key), questionLimit });
   if (req.method === 'POST' && req.url === '/api/turn') {
     if (req.headers.origin !== origin || req.headers['content-type'] !== 'application/json') {
       return json(res, 403, { error: 'Start the round in Telepa.' });
