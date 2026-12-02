@@ -17,12 +17,12 @@ async function request(path, data) {
 function sampleMove(turns) {
   const exit = { kind: 'concede', text: 'You stumped me!', ruledOut: [] };
   if (turns.length === 0) return { kind: 'question', text: 'Would you usually find it in a kitchen?', ruledOut: [] };
-  if (turns[0].answer.toLowerCase() !== 'yes') return exit;
+  if (turns[0].answer === 'No') return exit;
   if (turns.length === 1) return { kind: 'question', text: 'Is it something you eat?', ruledOut: [] };
-  if (turns[1].answer.toLowerCase() !== 'no') return exit;
-  const ruledOut = ['Food'];
+  if (turns[1].answer === 'Yes') return exit;
+  const ruledOut = turns[1].answer === 'No' ? ['Food'] : [];
   if (turns.length === 2) return { kind: 'question', text: 'Is its main job to boil water?', ruledOut };
-  if (turns.length === 3 && turns[2].answer.toLowerCase() === 'yes') {
+  if (turns.length === 3 && turns[2].answer === 'Yes') {
     return { kind: 'guess', text: 'A kettle', ruledOut };
   }
   return { ...exit, ruledOut };
@@ -75,12 +75,9 @@ function render() {
 
   const canAnswer = current && !done;
   $('answer-controls').hidden = !canAnswer;
-  $('answer-form').hidden = current?.kind !== 'question';
-  $('answer').disabled = pending;
-  $('answer-form').querySelector('button').disabled = pending;
   const labels = current?.kind === 'guess'
     ? ['That’s right', 'Wrong guess']
-    : ['Yes', 'No', 'Not sure'];
+    : ['Yes', 'No', 'Maybe', 'I don’t know'];
   $('quick').replaceChildren(...labels.map(label => {
     const button = document.createElement('button');
     button.type = 'button';
@@ -107,7 +104,6 @@ async function advance(answer) {
     }
     active.current = move;
     active.history = history;
-    $('answer').value = '';
     setFeedback();
     if (!active.started) {
       active.started = Date.now();
@@ -152,12 +148,8 @@ function submit(answer) {
   advance(answer.trim());
 }
 
-$('answer-form').addEventListener('submit', event => {
-  event.preventDefault();
-  submit($('answer').value);
-});
 $('correct').addEventListener('click', () => {
-  const { move, answer } = round.history.pop();
+  const { move } = round.history.pop();
   round.current = move;
   if (round.done) {
     clearInterval(timer);
@@ -167,17 +159,12 @@ $('correct').addEventListener('click', () => {
   round.done = undefined;
   setFeedback();
   render();
-  if (move.kind === 'question') {
-    $('answer').value = answer;
-    $('answer').focus();
-    $('answer').select();
-  }
+  $('quick').querySelector('button')?.focus();
 });
 $('end').addEventListener('click', () => {
   clearInterval(timer);
   round = undefined;
   setFeedback();
-  $('answer').value = '';
   $('game').hidden = true;
   $('setup').hidden = false;
   ($('start').hidden ? $('sample') : $('start')).focus();

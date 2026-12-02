@@ -29,8 +29,9 @@ character. A relationship such as "my teacher" or a pet such as "my dog" is a
 valid answer. You discover the category through your questions, then make a guess.
 
 How to choose a question:
-- Ask one short yes/no question per turn, including the opener. Choose a
-  trait that distinguishes plausible answers. "Not sure" is always allowed.
+- Ask one short, direct yes/no question per turn, including the opener. The
+  player's only answers are "Yes", "No", "Maybe", and "I don't know". Choose
+  one trait that distinguishes plausible answers.
 - Refer to a single target as "this person", "the character", or by a known
   role such as "the pope". Use "it" for objects.
 - Use the clues already given. Once you know someone held a title, ask
@@ -44,14 +45,16 @@ How to choose a question:
   "Is it your pet?" helps distinguish a personal pet from a general animal.
 
 What to avoid:
-- Never repeat or rephrase a question already asked. Check turns, latestAnswer,
-  and unansweredQuestions before choosing.
+- Never repeat or rephrase a question already asked. Check every question in
+  turns, including questions with an uncertain answer.
 - Avoid open-ended questions like "What are they best known for?" or prompts
   that ask the player to name a profession, place, or signature detail.
+- Avoid either/or questions such as "Is it a cat or a dog?" Ask one direct
+  question instead, such as "Does it bark?"
 - Avoid "they", "them", and "their" when referring to the person being guessed.
-- After "Not sure", switch to a different trait. For example, after uncertainty
-  about a movie's release date, ask "Does the character have special abilities?"
-  An unanswered question establishes no clue.
+- After "Maybe" or "I don't know", continue the same round with a different
+  trait. For example, after an uncertain answer to "Is it alive?", ask "Could
+  you hold it in one hand?" Uncertain answers establish no exclusions.
 - Avoid double questions, obscure dates, century labels, and specialist events
   when a simpler clue would separate the likely answers.
 
@@ -98,7 +101,7 @@ async function readTurn(req) {
   if (!Array.isArray(turns) || turns.length > 13 ||
       !turns.every(turn => turn && ['question', 'guess'].includes(turn.kind) &&
         typeof turn.text === 'string' && turn.text.length <= 240 &&
-        typeof turn.answer === 'string' && turn.answer.trim() && turn.answer.length <= 180)) {
+        typeof turn.answer === 'string' && isAllowedAnswer(turn))) {
     throw new Error('Invalid round');
   }
   const questions = turns.filter(turn => turn.kind === 'question').length;
@@ -107,12 +110,19 @@ async function readTurn(req) {
   return { turns, questions, guesses };
 }
 
+function answerKey(answer) {
+  return answer.trim().toLowerCase().replaceAll('’', "'");
+}
+
+function isAllowedAnswer(turn) {
+  const answer = answerKey(turn.answer);
+  return turn.kind === 'guess'
+    ? answer === 'wrong guess'
+    : ['yes', 'no', 'maybe', "i don't know"].includes(answer);
+}
+
 function leavesCluesUnchanged(answer) {
-  const normalized = answer?.trim().toLowerCase().replace(/[.!?]+$/, '').replaceAll('’', "'");
-  return !normalized || [
-    'not sure', "i'm not sure", 'i am not sure', 'unsure', "i don't know",
-    'i do not know', 'no idea', 'maybe', 'sometimes',
-  ].includes(normalized);
+  return !answer || ['maybe', "i don't know"].includes(answerKey(answer));
 }
 
 function questionKey(text) {
@@ -128,15 +138,13 @@ async function chooseMove(round, maxOutputTokens = 240, retryHint) {
     signal: AbortSignal.timeout(20_000),
     body: JSON.stringify({
       model: 'gpt-6-luna',
-      reasoning: { effort: 'none' },
+      reasoning: { effort: retryHint ? 'low' : 'none' },
       store: false,
       max_output_tokens: maxOutputTokens,
       instructions: retryHint ? instructions + '\n' + retryHint : instructions,
       input: JSON.stringify({
         ...round,
-        turns: round.turns.slice(0, -1).filter(turn => !leavesCluesUnchanged(turn.answer)),
         latestAnswer,
-        unansweredQuestions: round.turns.filter(turn => leavesCluesUnchanged(turn.answer)).map(turn => turn.text),
         questionsRemaining: 12 - round.questions,
       }),
       text: { format: { type: 'json_schema', name: 'telepa_move', strict: true, schema } },
@@ -225,16 +233,18 @@ async function chooseMove(round, maxOutputTokens = 240, retryHint) {
     const key = questionKey(text);
     const repeated = round.turns.some(turn =>
       turn.kind === 'question' && questionKey(turn.text) === key);
-    const openEnded = /^(what|who|where|when|why|how|which)\b/.test(key);
+    const yesNo = /^(is|are|am|was|were|do|does|did|has|have|had|can|could|will|would|should|may|might|must) /.test(key)
+      && /^[^?]+\?$/.test(text) && !/\bor\b/.test(key)
+      && !/^(can|could|will|would) you (tell|name|describe|explain|list|say|give)\b/.test(key);
     const pluralReference = /\b(they|them|their|theirs|themself|themselves)\b/.test(key);
-    if (repeated || openEnded || pluralReference) {
+    if (repeated || !yesNo || pluralReference) {
       return {
         failure: 'Telepa couldn’t find a clear new question. Retry this turn.',
         status: 502,
         retryable: true,
         retryHint: repeated
           ? 'The previous attempt repeated a question. Ask about a different trait.'
-          : 'The previous attempt broke the question format. Ask a yes/no question using "this person", "the character", or "it".',
+          : 'Ask one direct yes/no question ending in a question mark. Avoid alternative choices and use "this person", "the character", or "it".',
       };
     }
   }
