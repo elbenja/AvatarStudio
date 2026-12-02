@@ -4,49 +4,76 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>Telepa · Silverdesk Lab</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Geist:wght@400;500;600;700&family=Geist+Mono:wght@400;500&display=swap">
+  <link rel="stylesheet" href="/tokens.css">
   <link rel="stylesheet" href="/style.css">
   <script type="module" src="/app.js"></script>
 </head>
 <body>
-  <main>
-    <header>
-      <div class="brand"><i aria-hidden="true">✳</i> Telepa<span>Silverdesk Lab</span></div>
-      <div class="status" id="status"></div>
+  <main id="canvas" class="canvas" data-view="setup" data-state="idle">
+    <header class="toolbar float">
+      <span class="wordmark">Telepa</span>
+      <span class="rule game-only"></span>
+      <span class="status" id="status"><i></i><span id="status-text">Ready</span></span>
+      <span class="meter game-only" title="Questions"><small>Q</small><b id="count">00</b><small id="count-limit">/20</small></span>
+      <span class="meter game-only" title="Time"><b id="clock">0:00</b></span>
+      <span class="rule game-only"></span>
+      <button class="icon-btn game-only" id="mic" type="button" aria-label="Microphone" aria-pressed="false" title="Microphone"></button>
+      <button class="icon-btn game-only" id="undo" type="button" aria-label="Undo last answer" title="Undo" disabled></button>
+      <button class="icon-btn game-only" id="end" type="button" aria-label="End round" title="End"></button>
     </header>
 
-    <div id="setup" class="setup">
-      <h1>Think of <em>something.</em></h1>
-      <p>Pick an object, person, or animal. Keep it a secret and let Telepa guess.</p>
-      <div class="choices">
-        <button id="start" type="button" hidden>Start game <span>↗</span></button>
-        <button id="sample" class="sample" type="button">Try a sample round <span>↗</span></button>
-      </div>
-      <p class="note" id="notice">Your teacher, your mom, or your dog counts. Keep private names and details to yourself.</p>
-    </div>
+    <aside class="panel float game-only" id="clues-panel" aria-label="Clues">
+      <header><h2>Clues</h2><span class="meta" id="clue-count">0</span></header>
+      <ol id="clues"></ol>
+      <p class="empty" id="clues-empty">Your answers appear here.</p>
+    </aside>
 
-    <div id="game" class="game" hidden>
-      <div class="game-heading">
-        <div><span id="round-mode" hidden>Scripted sample · Think of a kettle</span><h1 id="round-title" tabindex="-1">Your round</h1></div>
-        <div class="clock"><time id="timer">2:00</time><small id="timer-label">Time goal</small></div>
+    <section class="stage">
+      <div class="orb">
+        <canvas id="ring" width="280" height="280" aria-hidden="true"></canvas>
+        <div class="core" id="core"></div>
       </div>
-      <div class="board">
-        <section class="conversation" aria-label="Conversation">
-          <ol id="messages" aria-live="polite"></ol>
-          <div id="result" role="status"></div>
-          <div id="answer-controls" hidden><div id="quick" class="quick"></div></div>
-        </section>
-        <aside>
-          <p id="count"></p>
-          <h2>Ruled out</h2>
-          <ul id="clues" aria-live="polite"></ul>
-          <p id="empty-clues" class="note">Exclusions from your clues show up here.</p>
-          <button id="correct" class="quiet" hidden>Correct last answer</button>
-        </aside>
+
+      <div class="setup setup-only">
+        <h1>Think of Something</h1>
+        <p>A person, a character, an animal or an object. Keep it secret.</p>
+        <button class="btn solid lg" id="start" type="button" disabled>Start</button>
+        <label class="switch"><input type="checkbox" id="voice" checked><i></i><span>Voice</span></label>
+        <p class="fine" id="notice">Voice and clues are sent to OpenAI. Keep private names to yourself.</p>
       </div>
-      <button id="end" class="quiet">End round</button>
+
+      <div class="play game-only">
+        <p class="eyebrow" id="eyebrow">Question 1</p>
+        <h1 id="line" tabindex="-1" aria-live="polite"></h1>
+        <p class="caption" id="caption"></p>
+        <button class="btn solid lg" id="again" type="button" hidden>Play Again</button>
+      </div>
+    </section>
+
+    <aside class="panel float game-only" id="mind-panel" aria-label="Mind">
+      <header><h2>Mind</h2></header>
+      <dl>
+        <div><dt>Agent</dt><dd><span class="chip on" id="agent">Opener</span></dd></div>
+        <div><dt>Domain</dt><dd><span class="chip" id="domain">Open</span></dd></div>
+        <div class="stack">
+          <dt>Confidence</dt><dd class="mono" id="confidence">0%</dd>
+          <div class="track"><i id="confidence-bar"></i></div>
+        </div>
+        <div><dt>Candidates</dt><dd class="mono" id="pool">—</dd></div>
+        <div><dt>Guesses</dt><dd class="mono" id="guesses">0/5</dd></div>
+      </dl>
+    </aside>
+
+    <footer class="composer float game-only" id="composer"></footer>
+
+    <div class="toast float" id="toast" role="status" hidden>
+      <span id="toast-text"></span>
+      <button class="btn sm" id="retry" type="button" hidden>Retry</button>
     </div>
-    <div id="feedback" role="status"></div>
-    <button id="retry" hidden>Try again</button>
+    <audio id="speaker" autoplay></audio>
   </main>
 </body>
 </html>

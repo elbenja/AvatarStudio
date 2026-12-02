@@ -2,6 +2,10 @@
 
 Telepa is a standalone Silverdesk Lab game. The player silently picks an object, an animal, a person, or a fictional character. The AI works out the category, chooses every question, and makes the guess. Build chat first, add voice next, and connect the 3D avatar after voice works.
 
+## Status
+
+Chat, voice and the routed guessing engine are built; see the [README](README.md). Self-play solves 14 to 16 of 16 targets in about 10 turns with a 2.7 second median model turn, most of it hidden by fetching the Yes and No replies ahead. Still open from this plan: the Luna and Terra comparison, tests with people and a real microphone, the two-minute countdown, the access and spend limits in section 3, and the avatar.
+
 ## 1. Chat
 
 - Build a single screen with Start game, a transcript, four answer buttons (Yes, No, Maybe, I don’t know), question count, and a **Ruled out** list. Confirm a guess, correct the last answer, or end and restart a round.
