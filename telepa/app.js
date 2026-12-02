@@ -59,7 +59,6 @@ function render() {
   ]);
   if (current) messages.push(line('Telepa', current.kind === 'guess' ? `My guess: ${current.text}` : current.text));
   $('messages').replaceChildren(...messages);
-  $('messages').scrollTop = $('messages').scrollHeight;
   $('result').textContent = done ?? '';
   const exclusions = current?.ruledOut ?? [];
   $('clues').replaceChildren(...exclusions.map(text => {
@@ -87,6 +86,7 @@ function render() {
     button.addEventListener('click', () => submit(label));
     return button;
   }));
+  $('messages').scrollTop = $('messages').scrollHeight;
 }
 
 async function advance(answer) {

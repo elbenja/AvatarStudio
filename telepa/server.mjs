@@ -44,9 +44,10 @@ How to choose a question:
   A yes can lead to "Is this person a family member?" or a question about work
   or school. If the player confirms family, include a spouse and partner among
   the likely answers. Ask "Is this person your spouse?" early, before asking
-  about aunts, uncles, or cousins. If the player confirms spouse, one short
-  follow-up can distinguish wife from another spouse label, then guess the
-  relationship. If the player says no to family, a partner may still fit.
+  about aunts, uncles, or cousins. Once spouse is confirmed, treat "wife" and
+  "husband" as specific spouse guesses. Use a new trait only if needed, such as
+  "Is this person a woman?" Then return "Your wife" as a guess if supported.
+  If the player says no to family, a partner may still fit.
 - Prefer questions that distinguish relationship groups instead of listing
   relatives one by one. For an animal, "Is it your pet?" distinguishes a
   personal pet from a general animal.
@@ -219,10 +220,16 @@ async function chooseMove(round, maxOutputTokens = 240, retryHint) {
   const ruledOut = latestAnswer
     ? [...new Set(move.ruledOut.map(item => item.trim().slice(0, 64)).filter(Boolean))].slice(0, 6)
     : [];
+  const text = move.text.trim().slice(0, 240);
+  const spouseGuess = move.kind === 'question' &&
+    /^is (?:this person|it) your (wife|husband)$/.exec(questionKey(text));
+  if (spouseGuess && round.turns.some(turn => turn.kind === 'question' && answerKey(turn.answer) === 'yes' &&
+    /^(?:is (?:this person|it) your spouse|are you married to this person)$/.test(questionKey(turn.text)))) {
+    return { kind: 'guess', text: `Your ${spouseGuess[1]}`, ruledOut };
+  }
   if (round.questions >= questionLimit && move.kind === 'question') {
     return { kind: 'concede', text: 'You stumped me!', ruledOut };
   }
-  const text = move.text.trim().slice(0, 240);
   if (move.kind === 'guess') {
     const key = questionKey(text);
     const description = /^(?:(?:a|an|the) )?(?:(?:real|public|famous|historical|fictional|well known|unknown|private|ordinary) )*(?:person|figure|character|individual)(?: |$)/;
