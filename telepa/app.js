@@ -4,7 +4,7 @@ const $ = id => document.getElementById(id);
 const canvas = $('canvas');
 const answers = ['Yes', 'Probably', "Don't know", 'Probably not', 'No'];
 const domainNames = {
-  general: 'Open', public: 'Public Figure', character: 'Character',
+  general: 'Open', public: 'Public Figure', page: 'Book Character', toon: 'Animated Character', game: 'Game Character', screen: 'Screen Character',
   personal: 'Someone You Know', animal: 'Animal', object: 'Thing',
 };
 const stateNames = {

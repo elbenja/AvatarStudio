@@ -22,11 +22,11 @@ The site build copies Telepa's pages to `/telepa/`, and the files in `api/telepa
 
 - **Voice** (`server.mjs`, `app.js`): GPT-Live-1.1 over WebRTC. The voice model only hosts. When the player answers, it delegates to the browser, which asks the engine for the next line and hands it back to be spoken. Tapped answers work at any time. Undo takes back the last answer, and the X on a clue removes that one answer (an opening question is asked again).
 - **Engine** (`agents.mjs`): GPT-6 Luna with low reasoning, one request per turn (about 2.7 seconds).
-  - A scripted opener settles the kind of thing in two to four questions with no model call.
-  - The answers route the round to a specialist: Public Figures, Characters, Inner Circle, Animals, Things, or a Generalist when the opener answers are unclear.
+  - A scripted opener settles the kind of thing in two to five questions with no model call. For a fictional character it also asks where the character started: a book or comic, a video game, or animation.
+  - The answers route the round to one of nine agents: Public Figures, Inner Circle, Animals, Things, four character specialists (Books & Comics, Animation, Video Games, Film & Television), or a Generalist when the opener answers are unclear.
   - Each turn the specialist lists up to six weighted candidates, then asks the question that splits their weight in half.
   - Code holds the model to its own numbers: it guesses once the favourite reaches 0.4, or when two front-runners together reach 0.6. It rejects repeated questions, repeated guesses and category guesses.
-  - Before a guess is spoken, a checker answers the round's Yes and No questions for the guessed name without seeing the player's answers. Code compares the two: two clashes, or one among the last five questions, rule the name out. One older clash is forgiven as a player slip. This adds about a second to a guess.
+  - Before a guess is spoken, a checker answers the round's Yes and No questions for the guessed name without seeing the player's answers. Code compares the two: two clashes, or one among the last five questions, rule the name out. One older clash is forgiven as a player slip, and a guess the engine makes after being told about a clash is spoken unchecked. This adds about a second to a guess.
 - **Look-ahead** (`app.js`): while the player thinks, the browser fetches the next move for both Yes and No, so the usual reply is instant. This triples engine requests.
 - **Interface** (`index.html`, `style.css`, `tokens.css`, `icons.js`): built on the 3DandCanvas design system.
 

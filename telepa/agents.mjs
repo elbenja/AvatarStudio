@@ -12,7 +12,17 @@ const opener = {
   yes: { q: 'Do you know this person personally?', yes: 'personal', no: 'public' },
   no: {
     q: 'Is it a fictional character?',
-    yes: 'character',
+    // Where a character started decides which specialist knows it best.
+    yes: {
+      q: 'Did this character first appear in a book or a comic?',
+      yes: 'page',
+      // Games before cartoons: game characters also star in animated films, so the looser question comes last.
+      no: {
+        q: 'Is this character from a video game?',
+        yes: 'game',
+        no: { q: 'Is this character from a cartoon, an anime or an animated film?', yes: 'toon', no: 'screen' },
+      },
+    },
     no: { q: 'Is it an animal?', yes: 'animal', no: 'object' },
   },
 };
@@ -51,6 +61,10 @@ Keep it suitable for all ages. Never ask for or guess private names, addresses o
 
 domain: what the player picked, as far as you can tell.`;
 
+// Shared by the character specialists: the story is the big split, the role inside it is the small one.
+const story = `Find the story first, then the role. A few questions about the kind of story usually point to one famous franchise: ask "Is this character from …?" naming that franchise, which is a fair question because many characters share it. Once the franchise is known, do not ask more about it. Then settle the role in one or two questions (the main hero, on the hero's side, an adult or a child, a mentor or teacher, comic relief) and guess the best loved character in that role straight away: a Studio Ghibli spirit is Totoro, the mentor in Avatar: The Last Airbender is Uncle Iroh, a Harry Potter teacher is Snape.
+Players are loose about whether a story is for children and about who counts as a villain or a hero, so do not lean on those answers.`;
+
 const agents = {
   public: {
     name: 'Public Figures',
@@ -64,16 +78,53 @@ Strong splits, roughly in this order, skipping what you know:
 As soon as the field and one or two traits are known, guess the most famous person who fits, then the next.
 Guess the full name people use, such as "Taylor Swift".`,
   },
-  character: {
-    name: 'Characters',
-    playbook: `The player picked a fictional character. Say "this character".
+  page: {
+    name: 'Books & Comics',
+    playbook: `The player picked a fictional character who first appeared in a book or a comic. Most are now better known from films or shows. Say "this character".
+${story}
 Strong splits, roughly in this order, skipping what you know:
-- Where it started, in two questions at most: "Is this character drawn or animated, as in cartoons, comics or games?", then one question inside that half. Never go through the media one by one.
-- Is this character human? Male? The main hero of the story? A villain?
-- Made mainly for children? Created before the year 2000?
-- Powers or magic? Set in the real world?
-- Then the franchise family, one yes/no at a time, such as "Is this character from a Disney film?"
+- Is this character human? Male? Does the story have magic or superpowers?
+- Is this character a superhero? If so: Marvel, then guess (Spider-Man, Batman, Superman, Iron Man, Wonder Woman).
+- The kind of story: fantasy with wizards or quests, a detective or mystery story, a children's picture book or fairy tale, a newspaper comic strip, a Japanese manga.
+- Was the story written more than a hundred years ago? Was it made into famous films?
+- Fantasy is mostly Harry Potter (Harry, Hermione, Dumbledore, Snape, Voldemort) and The Lord of the Rings (Frodo, Gandalf, Gollum, Bilbo). A detective is Sherlock Holmes, then Hercule Poirot. Creatures count too: Gollum, the Grinch, Winnie the Pooh, Garfield, Snoopy.
 Guess the character's name, such as "Sherlock Holmes".`,
+  },
+  toon: {
+    name: 'Animation',
+    playbook: `The player picked a fictional character from a cartoon, an anime or an animated film. Say "this character".
+${story}
+Strong splits, roughly in this order, skipping what you know:
+- Is this character from a film rather than a television series?
+- Is this character human? If not: an animal, a robot, a monster or spirit.
+- Is the story Japanese? Films: Studio Ghibli (Totoro, Chihiro, No-Face). Series: Goku, Naruto, Luffy, Pikachu, Sailor Moon.
+- American films: "Is this character from a Disney or Pixar film?", then the era and whether the cast is toys, animals, cars, robots or royalty (Elsa, Simba, Woody, Buzz Lightyear, WALL-E, Nemo, Shrek, Mickey Mouse).
+- American series: made mainly for adults (Homer Simpson, Bart, Rick Sanchez, Peter Griffin, Eric Cartman) or for children (SpongeBob, Bugs Bunny, Scooby-Doo, Tom, Jerry, and Avatar: The Last Airbender with Aang, Zuko, Katara, Uncle Iroh).
+- Can this character talk? Does it have powers?
+- Players also say yes to animated for puppet and computer-made creatures in films with actors: Yoda, E.T., Kermit the Frog, Groot, Chewbacca. When the cartoon families all get a No, ask "Does this character share the screen with real actors?"
+Guess the character's name, such as "WALL-E".`,
+  },
+  game: {
+    name: 'Video Games',
+    playbook: `The player picked a video game character. The pool is small, so finish in about five questions. Say "this character".
+Strong splits: is this character from a Nintendo game, human, male, the hero you play as, from a game where you fight or shoot.
+Nintendo: Mario, Luigi, Princess Peach, Bowser, Yoshi, Link, Zelda, Donkey Kong, Kirby, Pikachu. Elsewhere: Sonic, Pac-Man, Lara Croft, Master Chief, Kratos, Steve from Minecraft, Geralt, Cloud.
+Players call elf-like or cartoonish heroes such as Link, Zelda and Kirby human or not human at random: keep them as candidates either way.
+Once the game series is known, guess its hero, then the princess or sidekick, then the villain.
+Guess the character's name, such as "Princess Peach".`,
+  },
+  screen: {
+    name: 'Film & Television',
+    playbook: `The player picked a fictional character played by actors, who started in a film or a television series. Say "this character".
+${story}
+Strong splits, roughly in this order, skipping what you know:
+- Is this character from a television series rather than a film?
+- Is this character human? Male?
+- The kind of story: comedy, science fiction or fantasy, crime or drama, action or horror.
+- Television comedy: set in a workplace (The Office with Michael Scott, Dwight Schrute, Jim Halpert) or among friends and family (Friends, Seinfeld, The Big Bang Theory with Sheldon Cooper). Television drama: Walter White, Tony Soprano, Eleven.
+- Film: set in space (Darth Vader, Luke Skywalker, Yoda, Princess Leia), an action hero (Indiana Jones, Rocky, Jack Sparrow, Neo, the Terminator), a horror villain.
+- Did the story first come out before the year 2000? Is it still running or getting new films?
+Guess the character's name, such as "Dwight Schrute".`,
   },
   personal: {
     name: 'Inner Circle',
@@ -101,7 +152,7 @@ Guess the everyday name, such as "A toothbrush", or the proper name, such as "Th
   },
   general: {
     name: 'Generalist',
-    playbook: `The kind of thing is not settled yet. First find out whether it is a public figure, someone the player knows, a fictional character, an animal or a thing, using what the player has said so far. Until that is settled, ask, do not guess, and leave candidates empty.`,
+    playbook: `The kind of thing is not settled yet. First find out whether it is a public figure, someone the player knows, a fictional character (from a book or comic, animation, a video game, or film and television), an animal or a thing, using what the player has said so far. Until that is settled, ask, do not guess, and leave candidates empty.`,
   },
 };
 const domains = Object.keys(agents);
@@ -212,7 +263,7 @@ export async function nextMove(turns, hint) {
     : '';
   // Three plain No answers in a row means the engine is scanning options instead of splitting them.
   const stalled = turns.length >= 3 && turns.slice(-3).every(turn => turn.kind === 'question' && turn.answer === 'No')
-    ? '\nThe last three answers were all No: you are testing options one at a time, or an earlier Yes was wrong. Step back. Your candidates are probably missing the answer: replace them with different ones, including names famous only in recent years. Doubt the Yes these questions were digging into, then ask one broader question about a different attribute, or guess the most famous answer that fits.'
+    ? '\nThe last three answers were all No: you are testing options one at a time, or an earlier Yes was wrong. Step back. Your candidates are probably missing the answer: replace them with different ones, including names famous only in recent years. Doubt the earlier answer these questions were digging into, whether it was a Yes or a No, then ask one broader question about a different attribute, or guess the most famous answer that fits.'
     : '';
   const input = `${transcript}\n\nQuestions left: ${Math.max(0, questionsLeft)}. Guesses left: ${guessesLeft}.${pressure}${stalled}`;
   const instructions = `${core}\n\nYour speciality: ${agent.name}\n${agent.playbook}`;
@@ -255,7 +306,9 @@ export async function nextMove(turns, hint) {
     }
     // "Your mom" or "Your dog" cannot be looked up, and the opener alone gives nothing to check against.
     const plain = asked.slice(2).filter(turn => turn.answer === 'Yes' || turn.answer === 'No');
-    if (!problem && move.kind === 'guess' && plain.length && !/^your?\b/i.test(move.text)) {
+    // Only the first attempt is checked: a guess the engine makes after being told about the clash is spoken,
+    // so a loose answer from the player cannot end the round with guesses to spare.
+    if (!problem && attempt === 0 && move.kind === 'guess' && plain.length && !/^your?\b/i.test(move.text)) {
       const list = plain.map((turn, at) => `${at + 1}. ${turn.text}`).join('\n');
       const check = await ask(checker, `Name: ${move.text}\n\n${list}`, verdict, 'none').catch(() => null);
       const clashes = plain.filter((turn, at) => ['Yes', 'No'].includes(check?.answers[at]) && check.answers[at] !== turn.answer);
