@@ -69,10 +69,10 @@ export function DesktopStudio({ state, actions, downloads, live }: StudioTemplat
         <Sidebar
           who={state.who}
           mood={state.mood}
-          moving={state.moving}
+          motion={state.motion}
           onWho={actions.setWho}
           onMood={actions.setMood}
-          onMoving={actions.setMoving}
+          onMotion={actions.setMotion}
         />
       </div>
 

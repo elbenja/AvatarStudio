@@ -4,13 +4,13 @@ import { CHARACTERS, characterById } from '../../../avatar/characters';
 import { leaseAvatar, warmAvatars } from '../../../avatar/pool';
 import { OrbitLoader } from '../../atoms/OrbitLoader/OrbitLoader';
 import { Sweep } from '../../atoms/Sweep/Sweep';
-import type { AvatarHandle, AvatarView, CharacterId, Mood } from '../../../avatar/types';
+import type { AvatarHandle, AvatarView, CharacterId, Mood, Motion } from '../../../avatar/types';
 import './Stage.css';
 
 export interface StageProps {
   who: CharacterId;
   mood: Mood;
-  moving: boolean;
+  motion: Motion;
   speed?: number;
   bounce?: number;
   turn: number;
@@ -32,7 +32,7 @@ export interface StageProps {
   onMood?: (mood: Mood) => void;
 }
 
-interface Applied { mood: Mood; moving: boolean; speed: number; bounce: number; turn: number }
+interface Applied { mood: Mood; motion: Motion; speed: number; bounce: number; turn: number }
 type PerCharacter<T> = Partial<Record<CharacterId, T>>;
 
 const BACKGROUND = '#f6f6f6';
@@ -80,9 +80,9 @@ export function Stage(props: StageProps) {
     if (!h) return;
     const p = latest.current;
     const was = applied.current[id];
-    const now: Applied = { mood: p.mood, moving: p.moving, speed: p.paused ? 0 : p.speed ?? 1, bounce: p.bounce ?? 1, turn: Math.round(p.turn) };
+    const now: Applied = { mood: p.mood, motion: p.motion, speed: p.paused ? 0 : p.speed ?? 1, bounce: p.bounce ?? 1, turn: Math.round(p.turn) };
     if (now.mood !== was?.mood) h.setEmotion(now.mood);
-    if (now.moving !== was?.moving) h.setMode(now.moving);
+    if (now.motion !== was?.motion) h.setMotion(now.motion);
     if (now.speed !== was?.speed) h.setSpeed(now.speed);
     if (now.bounce !== was?.bounce) h.setBounce(now.bounce);
     if (now.turn !== was?.turn) h.setTurn(now.turn);

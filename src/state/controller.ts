@@ -1,6 +1,6 @@
 import { useMemo } from 'react';
 import { characterById, type Character } from '../avatar/characters';
-import type { CharacterId, Mood } from '../avatar/types';
+import type { CharacterId, Mood, Motion } from '../avatar/types';
 import { useDownloads, type SaveState } from '../hooks/useDownloads';
 import { usePrefersReducedMotion } from '../hooks/useMediaQuery';
 import { useStudio, type StudioState } from './studio';
@@ -14,7 +14,7 @@ export interface StudioController {
     setWho: (id: CharacterId) => void;
     setMood: (mood: Mood) => void;
     nextMood: () => void;
-    setMoving: (moving: boolean) => void;
+    setMotion: (motion: Motion) => void;
     setSpeed: (v: number) => void;
     setTurn: (v: number) => void;
     resetView: () => void;
@@ -36,7 +36,7 @@ export function useStudioController(onDownloaded?: () => void): StudioController
     setWho: (who) => { track('pick', characterById(who).slug); dispatch({ type: 'who', who }); },
     setMood: (mood) => dispatch({ type: 'mood', mood }),
     nextMood: () => dispatch({ type: 'nextMood' }),
-    setMoving: (moving) => dispatch({ type: 'moving', moving }),
+    setMotion: (motion) => dispatch({ type: 'motion', motion }),
     setSpeed: (speed) => dispatch({ type: 'speed', speed }),
     setTurn: (turn) => dispatch({ type: 'turn', turn }),
     resetView: () => dispatch({ type: 'turn', turn: 0 }),

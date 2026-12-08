@@ -65,7 +65,7 @@
     0% { box-shadow: 0 0 0 0 rgba(255, 197, 61, .6); }
     100% { box-shadow: 0 0 0 11px rgba(255, 197, 61, 0); }
   }
-  /* idle / walk switch, under the feet */
+  /* idle / walk / dance switch, under the feet */
   .foot {
     position: absolute; left: 0; right: 0; bottom: calc(14px + env(safe-area-inset-bottom, 0px));
     display: flex; flex-direction: column; align-items: center; gap: 8px;
@@ -92,6 +92,7 @@
     .spot, .spot[aria-pressed="true"] { position: static; transform: none; justify-content: center; padding: 0 2px; font-size: 14px; }
     .dot { display: none; }
     .foot { position: static; grid-column: 1 / -1; grid-row: 1; flex-direction: row; justify-content: space-between; }
+    .mode button { min-width: 0; padding: 0 12px; font-size: 14px; } /* three moves and the hint share one row */
   }
   @media (prefers-reduced-motion: reduce) {
     .waiting .dot { animation: none; }
@@ -120,6 +121,7 @@
     <div class="mode" role="group" aria-label="Movimiento">
       <button id="idle" aria-pressed="true">Quieto</button>
       <button id="walk" aria-pressed="false">Caminar</button>
+      <button id="dance" aria-pressed="false">Bailar</button>
     </div>
     <div class="hint">Arrastra para girar · toca para saltar</div>
   </div>
@@ -905,17 +907,20 @@ for (const b of buttons) {
   b.addEventListener('blur', () => { if (current === name && !fromPointer()) setEmotion(null); });
 }
 
-// idle / walk
-const idleBtn = document.getElementById('idle'), walkBtn = document.getElementById('walk');
-const walk = { on: false, w: 0, phase: 0 }; // w eases 0..1 as it gets going; phase runs 0..1 over two steps
-function setWalking(on) {
-  if (on && walk.w < 0.05) walk.phase = 0.56; // start with the first foot already leaving the floor
-  walk.on = on;
-  idleBtn.setAttribute('aria-pressed', String(!on)); walkBtn.setAttribute('aria-pressed', String(on));
+// idle / walk / dance: each button's id is the move it starts
+const moveBtns = [...spotsEl.querySelectorAll('.mode button')];
+const walk = { w: 0, phase: 0 }; // w eases 0..1 as it gets going; phase runs 0..1 over two steps
+const dance = { w: 0 };          // keeps time on the walk's phase: one swing of the arms, there and back, per cycle
+let move = 'idle';
+function setMove(next) {
+  if (next !== 'idle' && walk.w + dance.w < 0.05) walk.phase = next === 'walk' ? 0.56 : 0.5; // start with the first foot already leaving the floor, or the arms winding up
+  move = next;
+  for (const b of moveBtns) b.setAttribute('aria-pressed', String(b.id === next));
   lastAttention = clock.elapsedTime;
 }
-idleBtn.addEventListener('click', () => setWalking(false));
-walkBtn.addEventListener('click', () => setWalking(true));
+function setWalking(on) { setMove(on ? 'walk' : 'idle'); }
+function setDancing(on) { setMove(on ? 'dance' : 'idle'); }
+for (const b of moveBtns) b.addEventListener('click', () => setMove(b.id));
 
 const POGO = { t: -1, hop: 0.46, hops: 2, height: 0.42 };
 let down = null;
@@ -983,6 +988,7 @@ function step(p) {
   return F;
 }
 const CADENCE = 1.5, STRIDE = 0.09, LIFT = 0.1; // cycles per second; half a step's length; how high a foot lifts
+const TEMPO = 1.05, SWING = 1.1; // dancing: swings per second (there and back); how far the arms swing (radians)
 
 renderer.setAnimationLoop(() => {
   const rawDt = clock.getDelta(), dt = Math.min(rawDt, 0.1), t = clock.elapsedTime;
@@ -990,7 +996,7 @@ renderer.setAnimationLoop(() => {
   shared.uTime.value = t;
 
   // losing patience: ramps in after being ignored, with short pauses between tantrums
-  const ignored = !current && !walk.on && t - lastAttention > PATIENCE;
+  const ignored = !current && move === 'idle' && t - lastAttention > PATIENCE;
   impatience += ((ignored ? 1 : 0) - impatience) * Math.min(dt * 3, 1);
   spotsEl.classList.toggle('waiting', ignored);
 
@@ -1018,10 +1024,13 @@ renderer.setAnimationLoop(() => {
   for (const key of Object.keys(motion)) smooth[key] += (motion[key] * CALM - smooth[key]) * km;
 
   // walking: how far into it, and where in the cycle (the +x foot lands at 0, the other at 0.5)
-  walk.w += ((walk.on ? 1 : 0) - walk.w) * (1 - Math.exp(-dt * 4));
-  const w = ease(clamp(walk.w, 0, 1));
-  if (walk.w > 0.005) walk.phase = (walk.phase + dt * CADENCE * (0.55 + 0.45 * cur.pace)) % 1;
-  const ph = walk.phase, s1 = Math.sin(TAU * ph), c1 = Math.cos(TAU * ph);
+  const kw = 1 - Math.exp(-dt * 4);
+  walk.w += ((move === 'walk' ? 1 : 0) - walk.w) * kw;
+  dance.w += ((move === 'dance' ? 1 : 0) - dance.w) * kw;
+  const w = ease(clamp(walk.w, 0, 1)), d = ease(clamp(dance.w, 0, 1));
+  const going = walk.w + dance.w;
+  if (going > 0.005) walk.phase = (walk.phase + dt * ((CADENCE * walk.w + TEMPO * dance.w) / going) * (0.55 + 0.45 * cur.pace)) % 1;
+  const ph = walk.phase, s1 = Math.sin(TAU * ph), c1 = Math.cos(TAU * ph), c2 = Math.cos(2 * TAU * ph);
 
   // canvas tap: a couple of hops
   let pogoY = 0, pogoSquash = 0;
@@ -1042,13 +1051,14 @@ renderer.setAnimationLoop(() => {
 
   // idle breathing bounce; slower and deeper while asleep
   const breathe = Math.sin(t * (current === 'sueno' ? 1.2 : 2.3));
-  const squash = cur.squash + smooth.squash + pogoSquash;
+  const squash = cur.squash + smooth.squash + pogoSquash + 0.04 * d * Math.max(0, c2); // dancing, it sinks as the arms pass its sides
   rig.position.y = y;
   rig.rotation.y += (pointerX * 0.28 - rig.rotation.y) * Math.min(dt * 3, 1);
   upper.scale.set(1 + squash * 0.6 - breathe * 0.007, 1 - squash + breathe * 0.016 * CALM, 1 + squash * 0.6 - breathe * 0.007);
   // walking, the body waddles: it rocks over the standing foot, bobs twice a cycle and turns with the stepping one
-  upper.position.set(0.03 * w * s1, HIP - 0.02 * w * Math.cos(2 * TAU * ph), 0);
-  upper.rotation.set(cur.pitch + smooth.pitch + 0.03 * w, cur.turn + smooth.turn - 0.08 * w * c1,
+  // dancing, it bounces on planted feet, twice a swing, and rocks back as the arms come forward
+  upper.position.set(0.03 * w * s1, HIP - 0.02 * w * c2 - d * (0.03 + 0.045 * c2), 0);
+  upper.rotation.set(cur.pitch + smooth.pitch + 0.03 * w + d * (0.03 * c2 - 0.05 * s1), cur.turn + smooth.turn - 0.08 * w * c1,
     cur.lean + smooth.lean + 0.012 * Math.sin(t * 0.9) - 0.07 * w * s1);
 
   shared.uBounce.value += (clamp(vy * 0.25, -0.8, 0.8) - shared.uBounce.value) * Math.min(dt * 12, 1);
@@ -1070,10 +1080,11 @@ renderer.setAnimationLoop(() => {
     e.flex.rotation.x = -cur.earBack - swing.x * e.sx * 0.5;
   }
   for (const a of arms) {
-    const out = cur.armOut + smooth.armOut + air * 0.75 + 0.025 * breathe;
+    const out = cur.armOut + smooth.armOut + air * 0.75 + 0.025 * breathe + d * (0.1 + 0.2 * s1); // dancing, they open as they come forward
     a.pivot.rotation.z = a.sx * out;
     a.pivot.rotation.x = -(cur.armFwd + smooth.armFwd) - a.sx * smooth.armSwing * Math.sin(t * 4.75)
-      - 0.04 * Math.sin(t * 1.1 + a.sx) - swing.x * a.sx * 1.2 + 0.4 * w * a.sx * c1; // each arm swings with the opposite foot
+      - 0.04 * Math.sin(t * 1.1 + a.sx) - swing.x * a.sx * 1.2 + 0.4 * w * a.sx * c1 // each arm swings with the opposite foot
+      - d * SWING * (0.2 + s1); // dancing, both swing together, further forward than back
   }
   // feet: tap with the mood; walking, each one steps through the cycle from its heel
   const stride = STRIDE * (0.6 + 0.4 * cur.pace);

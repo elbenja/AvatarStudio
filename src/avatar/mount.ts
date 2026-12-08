@@ -194,7 +194,10 @@ export function mountAvatar(el: HTMLElement, id: CharacterId, mod: AvatarModule,
       mood = next;
       api.setEmotion(next < 0 ? null : emotionKeys[next] ?? null);
     },
-    setMode(moving) { api.setMode(moving); },
+    setMotion(motion) {
+      if (motion === 'dance') api.setDancing(true);
+      else api.setMode(motion === 'move');
+    },
     setSpeed(speed) { host.speed = speed; },
     setBounce(bounce) { host.bounce = bounce; },
     getTurn,

@@ -140,7 +140,7 @@ export function transformAvatarSource(html: string, name: string): string {
   if (leftovers?.length) fail(name, `unhandled globals after wrapping: ${[...new Set(leftovers)].join(', ')}`);
 
   const { meta, modeFn } = extractMeta(html, body, name);
-  for (const handle of ['renderer', 'scene', 'camera', 'controls', 'buttons', 'setEmotion']) {
+  for (const handle of ['renderer', 'scene', 'camera', 'controls', 'buttons', 'setEmotion', 'setDancing']) {
     if (!new RegExp(`\\b(const|let|function) ${handle}\\b`).test(body)) fail(name, `no top-level "${handle}" to hand to the studio`);
   }
 
@@ -151,7 +151,7 @@ export function transformAvatarSource(html: string, name: string): string {
     `export const ui = ${JSON.stringify(extractUi(html, name))};`,
     'export function boot(host) {',
     body,
-    `host.api = { setEmotion, setMode: ${modeFn}, renderer, scene, camera, controls, buttons };`,
+    `host.api = { setEmotion, setMode: ${modeFn}, setDancing, renderer, scene, camera, controls, buttons };`,
     '}',
     '',
   ].join('\n');

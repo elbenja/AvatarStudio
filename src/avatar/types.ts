@@ -6,10 +6,14 @@ export type CharacterId = 'bear' | 'robot' | 'cat' | 'pig' | 'astronaut';
 /** -1 is neutral; 0–7 index into EMOTIONS. */
 export type Mood = number;
 
+/** What the character is doing: standing, its own move (a walk, a skate or a float), or its dance. */
+export type Motion = 'idle' | 'move' | 'dance';
+
 /** What a character module hands back once it has booted. */
 export interface AvatarApi {
   setEmotion(name: string | null): void;
   setMode(moving: boolean): void;
+  setDancing(on: boolean): void;
   renderer: THREE.WebGLRenderer;
   scene: THREE.Scene;
   camera: THREE.PerspectiveCamera;
@@ -77,7 +81,7 @@ export interface MountOptions extends AvatarView {
 export interface AvatarHandle {
   readonly id: CharacterId;
   setEmotion(mood: Mood): void;
-  setMode(moving: boolean): void;
+  setMotion(motion: Motion): void;
   setSpeed(speed: number): void;
   setBounce(bounce: number): void;
   getTurn(): number;

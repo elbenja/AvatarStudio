@@ -10,7 +10,7 @@
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <title>Baby Astronaut</title>
 <style>
-  /* Layout: he stands centre stage; emotion labels orbit him in an arc with the stand / float switch
+  /* Layout: he stands centre stage; emotion labels orbit him in an arc with the stand / float / dance switch
      under his boots. On narrow screens everything collapses into a tray. */
   :root {
     color-scheme: light;
@@ -102,6 +102,7 @@
     <div class="mode" role="group" aria-label="Pose">
       <button id="stand" aria-pressed="true">Stand</button>
       <button id="float" aria-pressed="false">Float</button>
+      <button id="dance" aria-pressed="false">Dance</button>
     </div>
     <div class="hint">Drag to look around</div>
   </div>
@@ -720,9 +721,9 @@ const POSES = {
   angry:       { ...glow(LOOK.mood.angry), level: 0.5, thick: 0.008, pitch: 0.12, headPitch: 0.06, rFwd: 0.3, rOut: 0.75, rElbow: -1.3, lFwd: 0.3, lOut: 0.75, lElbow: -1.3 },
 };
 
-// t = clock time, e = seconds since this emotion started. `at` is the angle the sparks start from; `tap` lifts his right boot
+// t = clock time, e = seconds since this emotion started. `at` is the angle the sparks start from; `tap` lifts his right boot, `swing` carries it forward (or back) from the knee
 const MOTION0 = {
-  hop: 0, lean: 0, pitch: 0, turn: 0, squash: 0, headPitch: 0, headTilt: 0, headTurn: 0, tap: 0, jet: 0,
+  hop: 0, lean: 0, pitch: 0, turn: 0, squash: 0, headPitch: 0, headTilt: 0, headTurn: 0, tap: 0, swing: 0, jet: 0,
   rFwd: 0, rTurn: 0, rOut: 0, rElbow: 0, lFwd: 0, lTurn: 0, lOut: 0, lElbow: 0,
   level: 0, thick: 0, cut: 0, spark: 0, at: 0,
 };
@@ -773,19 +774,22 @@ for (const b of buttons) {
   b.addEventListener('blur', () => { if (current === name && !fromPointer()) setEmotion(null); });
 }
 
-// stand / float
-const standBtn = document.getElementById('stand'), floatBtn = document.getElementById('float');
+// stand / float / dance
+const moveBtns = { stand: document.getElementById('stand'), float: document.getElementById('float'), dance: document.getElementById('dance') };
 const fly = { on: false, lift: 0, v: 0, thrust: 0 }; // lift springs 0..1 as he rises; thrust is how hard the exhaust burns
-function setFloating(on) {
-  fly.on = on;
-  standBtn.setAttribute('aria-pressed', String(!on)); floatBtn.setAttribute('aria-pressed', String(on));
+const dance = { on: false, w: 0, phase: 0 }; // w eases 0..1 as he gets going; phase runs 0..1 over two hops
+function setMove(name) {
+  if (name === 'dance' && dance.w < 0.05) dance.phase = 0;
+  fly.on = name === 'float'; dance.on = name === 'dance';
+  for (const k in moveBtns) moveBtns[k].setAttribute('aria-pressed', String(k === name));
 }
-standBtn.addEventListener('click', () => setFloating(false));
-floatBtn.addEventListener('click', () => setFloating(true));
+function setFloating(on) { setMove(on ? 'float' : 'stand'); }
+function setDancing(on) { setMove(on ? 'dance' : 'stand'); }
+for (const k in moveBtns) moveBtns[k].addEventListener('click', () => setMove(k));
 // for whoever embeds him
 window.avatar = {
   setEmotion(name) { clearTimeout(holdTimer); setEmotion(name in POSES ? name : null); },
-  setMotion(name) { setFloating(name === 'float'); },
+  setMotion(name) { setMove(name in moveBtns ? name : 'stand'); },
 };
 let pointerX = 0, pointerY = 0;
 addEventListener('pointermove', e => { if (e.pointerType === 'mouse') { pointerX = (e.clientX / innerWidth) * 2 - 1; pointerY = (e.clientY / innerHeight) * 2 - 1; } });
@@ -813,6 +817,7 @@ document.addEventListener('visibilitychange', () => { clock.getDelta(); quality.
 // ---------- animation ----------
 const ease = u => u * u * (3 - 2 * u);
 const FLOAT_Y = 0.85, CAM_LIFT = 0.5; // how high he hovers, and how far the camera rises with him
+const TEMPO = 0.9; // dancing: cycles per second, two hops in each
 const cur = { ...NEUTRAL };
 const motion = { ...MOTION0 }, smooth = { ...MOTION0 };
 const look = { x: 0, y: 0 };
@@ -839,6 +844,18 @@ function tick() {
   own += ((current ? 1 : 0) - own) * k;
   for (const key of Object.keys(motion)) motion[key] = 0;
   if (current) MOTIONS[current](t, motion, t - enteredAt);
+  // dancing the hype: he hops on his left boot with the right knee a little raised, and swings that boot from the knee, out in front
+  // on one hop and back on the next, and his right fist goes with it: out in front with the boot, pulled back with the heel
+  dance.w += ((dance.on ? 1 : 0) - dance.w) * (1 - Math.exp(-dt * 4));
+  if (dance.w > 0.005) {
+    dance.phase = (dance.phase + dt * TEMPO) % 1;
+    const d = ease(clamp(dance.w, 0, 1)), up = Math.abs(Math.sin(2 * Math.PI * dance.phase)), down = 1 - up;
+    const swing = Math.sin(2 * Math.PI * dance.phase), back = (1 - swing) / 2;
+    motion.hop += d * 0.14 * up; motion.squash += d * 0.05 * down ** 4; motion.jet += d * 0.5 * up;
+    motion.tap += d * 0.4; motion.swing += d * swing;
+    motion.rFwd += d * (-0.95 + 0.3 * back); motion.rElbow += d * (-0.35 - 0.85 * back);
+    motion.lFwd -= d * 0.3; motion.lElbow -= d * 1;
+  }
   for (const key of Object.keys(motion)) smooth[key] += (motion[key] * CALM - smooth[key]) * km;
 
   // the ring wears the feeling
@@ -882,9 +899,9 @@ function tick() {
   }
   // legs: planted when he stands (a tap lifts the right boot); floating, one tucks forward and the other kicks back, both paddling slowly
   for (const l of legs) {
-    const left = l.sx > 0, kick = Math.sin(t * 1.3 + (left ? 0 : 2)) * CALM, tap = left ? 0 : smooth.tap;
-    l.upper.rotation.set(f * ((left ? -0.2 : -0.9) + 0.1 * kick) - 1.1 * tap, 0, l.sx * (left ? 0.3 : 0.12) * f);
-    l.lower.rotation.x = f * ((left ? 1.0 : 0.55) + 0.14 * kick) + 1.2 * tap;
+    const left = l.sx > 0, kick = Math.sin(t * 1.3 + (left ? 0 : 2)) * CALM, tap = left ? 0 : smooth.tap, swing = left ? 0 : smooth.swing;
+    l.upper.rotation.set(f * ((left ? -0.2 : -0.9) + 0.1 * kick) - 1.1 * tap - 0.12 * swing, 0, l.sx * (left ? 0.3 : 0.12) * f);
+    l.lower.rotation.x = f * ((left ? 1.0 : 0.55) + 0.14 * kick) + 1.2 * tap - 0.45 * swing;
   }
   rig.updateMatrixWorld(true);
 

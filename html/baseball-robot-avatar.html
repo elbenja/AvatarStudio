@@ -85,6 +85,7 @@
     .spot, .spot[aria-pressed="true"] { position: static; transform: none; justify-content: center; padding: 0 2px; font-size: 14px; }
     .dot { display: none; }
     .foot { position: static; grid-column: 1 / -1; grid-row: 1; flex-direction: row; justify-content: space-between; }
+    .mode button { min-width: 0; padding: 0 12px; font-size: 14px; } /* the moves and the hint share one row */
   }
   @media (prefers-reduced-motion: reduce) {
     .waiting .dot { animation: none; }
@@ -113,6 +114,7 @@
     <div class="mode" role="group" aria-label="Movement">
       <button id="idle" aria-pressed="true">Idle</button>
       <button id="walk" aria-pressed="false">Walk</button>
+      <button id="dance" aria-pressed="false">Dance</button>
     </div>
     <div class="hint">Drag to turn · tap him to jump</div>
   </div>
@@ -743,7 +745,7 @@ const POSES = {
 const IMPATIENT = { slant: 0.3, eW: 1.25, eH: 0.85, headTilt: 0.1, headTurn: -0.08, hx: -0.74, hy: 0.96, hz: 0.14, lx: 0.74, ly: 0.96, lz: 0.14 };
 
 // t = clock time, e = seconds since this emotion started
-const MOTION0 = { hop: 0, lean: 0, pitch: 0, turn: 0, squash: 0, crouch: 0, headPitch: 0, headTilt: 0, headTurn: 0, hx: 0, hy: 0, hz: 0, lx: 0, ly: 0, lz: 0, lid: 0, footL: 0, footR: 0 };
+const MOTION0 = { hop: 0, lean: 0, pitch: 0, turn: 0, squash: 0, crouch: 0, hip: 0, headPitch: 0, headTilt: 0, headTurn: 0, hx: 0, hy: 0, hz: 0, lx: 0, ly: 0, lz: 0, lid: 0, footL: 0, footR: 0 };
 const MOTIONS = {
   happy:       (t, a) => { const b = Math.abs(Math.sin(t * 5)); a.crouch = 0.03 * (1 - b); a.headTilt = 0.09 * Math.sin(t * 2.5); a.lean = 0.03 * Math.sin(t * 2.5); a.hx = 0.09 * Math.sin(t * 9); a.hy = 0.03 * Math.cos(t * 9); },
   euphoric:    (t, a) => { const s = Math.abs(Math.sin(t * 6)); a.hop = 0.3 * s; a.squash = 0.09 * (1 - s) ** 6; a.hy = 0.06 * Math.sin(t * 12); a.ly = 0.06 * Math.sin(t * 12 + 1.2); a.lean = 0.04 * Math.sin(t * 3); a.headTilt = 0.06 * Math.sin(t * 6); },
@@ -794,17 +796,20 @@ for (const b of buttons) {
   b.addEventListener('blur', () => { if (current === name && !fromPointer()) setEmotion(null); });
 }
 
-// idle / walk
-const idleBtn = document.getElementById('idle'), walkBtn = document.getElementById('walk');
+// idle / walk / dance
+const moveBtns = { idle: document.getElementById('idle'), walk: document.getElementById('walk'), dance: document.getElementById('dance') };
 const walk = { on: false, w: 0, phase: 0 }; // w eases 0..1 as he gets going; phase runs 0..1 over two steps
-function setWalking(on) {
-  if (on && walk.w < 0.05) walk.phase = 0.56; // he starts by lifting his left foot
-  walk.on = on;
-  idleBtn.setAttribute('aria-pressed', String(!on)); walkBtn.setAttribute('aria-pressed', String(on));
+const dance = { on: false, w: 0, phase: 0 }; // the same, over a bar of four beats
+function setMove(name) {
+  if (name === 'walk' && walk.w < 0.05) walk.phase = 0.56; // he starts by lifting his left foot
+  if (name === 'dance' && dance.w < 0.05) dance.phase = 0;
+  walk.on = name === 'walk'; dance.on = name === 'dance';
+  for (const k in moveBtns) moveBtns[k].setAttribute('aria-pressed', String(k === name));
   lastAttention = clock.elapsedTime;
 }
-idleBtn.addEventListener('click', () => setWalking(false));
-walkBtn.addEventListener('click', () => setWalking(true));
+function setWalking(on) { setMove(on ? 'walk' : 'idle'); }
+function setDancing(on) { setMove(on ? 'dance' : 'idle'); }
+for (const k in moveBtns) moveBtns[k].addEventListener('click', () => setMove(k));
 
 // for whoever embeds him. Emotions: the eight buttons, plus the sheet's own names.
 const ALIAS = { neutral: null, excited: 'euphoric' };
@@ -815,7 +820,7 @@ window.avatar = {
     if (name in ALIAS) name = ALIAS[name];
     setEmotion(name in POSES ? name : null);
   },
-  setMotion(name) { setWalking(name === 'walk'); },
+  setMotion(name) { setMove(name in moveBtns ? name : 'idle'); },
 };
 
 const POGO = { t: -1, hop: 0.46, hops: 2, height: 0.36 };
@@ -877,13 +882,14 @@ function step(p) {
   return F;
 }
 const CADENCE = 1.3, STRIDE = 0.1, LIFT = 0.09; // cycles per second; half a step's length; how high a foot lifts
+const TEMPO = 0.5; // dancing: bars per second
 
 function tick() {
   const rawDt = clock.getDelta(), dt = Math.min(rawDt, 0.1), t = clock.elapsedTime;
   trackFrameRate(rawDt);
 
   // losing patience: ramps in after being ignored while idle
-  const ignored = !current && !walk.on && t - lastAttention > PATIENCE;
+  const ignored = !current && !walk.on && !dance.on && t - lastAttention > PATIENCE;
   impatience += ((ignored ? 1 : 0) - impatience) * Math.min(dt * 3, 1);
   uiEl.classList.toggle('waiting', ignored);
 
@@ -904,6 +910,21 @@ function tick() {
     const gate = smoothstep(0.86 - ((t / 4.4) % 1), 0, 0.06); // ~3.8s on, a beat off
     motion.footR = Math.max(0, Math.sin(t * 9.5)) * 0.3 * impatience * gate;
     motion.lean = 0.02 * Math.sin(t * 1.75) * impatience;
+  }
+  // dancing the robot, one part at a time: on every beat his arms swap, one bent up and one bent down, his shoulders tip
+  // with them and he dips; between beats his hips pop across; his head snaps round on the first and third beat, and his
+  // chest follows it a beat later, bowing forward at the waist on one side and straightening up on the other
+  dance.w += ((dance.on ? 1 : 0) - dance.w) * (1 - Math.exp(-dt * 4));
+  if (dance.w > 0.005) {
+    dance.phase = (dance.phase + dt * TEMPO * (0.55 + 0.45 * cur.pace)) % 1;
+    const d = ease(clamp(dance.w, 0, 1)), beat = dance.phase * 4, up = Math.floor(beat) % 2;
+    const headSide = beat < 2 ? 1 : -1, chestSide = beat >= 1 && beat < 3 ? 1 : -1;
+    motion.hy += d * (up ? 0.75 : 0.21); motion.ly += d * (up ? 0.21 : 0.75);
+    motion.hz += d * 0.08; motion.lz += d * 0.08;
+    motion.lean += d * (up ? -0.08 : 0.08); motion.hip += d * (Math.floor(beat + 0.5) % 2 ? 1 : -1);
+    motion.turn += d * 0.18 * chestSide; motion.pitch += d * 0.14 * (1 + chestSide);
+    motion.headTurn += d * (0.43 * headSide - 0.18 * chestSide); motion.headPitch -= d * 0.08 * (1 + chestSide);
+    motion.crouch += d * 0.04 * (1 - beat % 1) ** 2;
   }
   const km = 1 - Math.exp(-dt * 22);
   for (const key of Object.keys(motion)) smooth[key] += (motion[key] * CALM - smooth[key]) * km;
@@ -941,8 +962,8 @@ function tick() {
   const shift = (0.6 * Math.sin(t * 0.43) + 0.4 * Math.sin(t * 0.29 + 1.3)) * CALM;
   const squash = cur.squash + smooth.squash + pogoSquash;
   const crouch = cur.crouch + smooth.crouch + squash * 0.6 + w * 0.012;
-  const sway = 0.04 * w * s1 + 0.025 * still * shift;
-  const hipRoll = 0.035 * w * s1 - 0.012 * still * shift;
+  const sway = 0.04 * w * s1 + 0.025 * still * shift + 0.045 * smooth.hip;
+  const hipRoll = 0.035 * w * s1 - 0.012 * still * shift + 0.05 * smooth.hip;
   hips.position.set(sway, HIP_Y - crouch - 0.02 * w * Math.cos(2 * TAU * ph), 0.015 * w);
   hips.rotation.set(0.03 * w, -0.09 * w * c1, hipRoll);
 

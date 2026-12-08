@@ -1,5 +1,5 @@
 import { characterById } from '../../../avatar/characters';
-import type { CharacterId, Mood } from '../../../avatar/types';
+import type { CharacterId, Mood, Motion } from '../../../avatar/types';
 import { GET_YOURS_URL } from '../../../config';
 import { Button } from '../../atoms/Button/Button';
 import { CharacterPicker } from '../../molecules/CharacterPicker/CharacterPicker';
@@ -10,13 +10,13 @@ import './Sidebar.css';
 export interface SidebarProps {
   who: CharacterId;
   mood: Mood;
-  moving: boolean;
+  motion: Motion;
   onWho: (id: CharacterId) => void;
   onMood: (mood: Mood) => void;
-  onMoving: (moving: boolean) => void;
+  onMotion: (motion: Motion) => void;
 }
 
-export function Sidebar({ who, mood, moving, onWho, onMood, onMoving }: SidebarProps) {
+export function Sidebar({ who, mood, motion, onWho, onMood, onMotion }: SidebarProps) {
   return (
     <aside className="sd-side" aria-label="Character controls">
       <div className="sd-side-top">
@@ -24,7 +24,7 @@ export function Sidebar({ who, mood, moving, onWho, onMood, onMoving }: SidebarP
       </div>
       <CharacterPicker who={who} onPick={onWho} />
       <EmotionPicker mood={mood} onPick={onMood} />
-      <MotionSwitch moving={moving} moveLabel={characterById(who).moveLabel} onChange={onMoving} />
+      <MotionSwitch motion={motion} moveLabel={characterById(who).moveLabel} onChange={onMotion} />
     </aside>
   );
 }

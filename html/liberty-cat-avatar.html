@@ -85,6 +85,7 @@
     .spot, .spot[aria-pressed="true"] { position: static; transform: none; justify-content: center; padding: 0 2px; font-size: 14px; }
     .dot { display: none; }
     .foot { position: static; grid-column: 1 / -1; grid-row: 1; flex-direction: row; justify-content: space-between; }
+    .mode button { min-width: 0; padding: 0 12px; font-size: 14px; } /* the moves and the hint share one row */
   }
   @media (prefers-reduced-motion: reduce) {
     .waiting .dot { animation: none; }
@@ -113,6 +114,7 @@
     <div class="mode" role="group" aria-label="Movement">
       <button id="idle" aria-pressed="true">Idle</button>
       <button id="walk" aria-pressed="false">Walk</button>
+      <button id="dance" aria-pressed="false">Dance</button>
     </div>
     <div class="hint">Drag to turn · tap the cat to jump</div>
   </div>
@@ -973,7 +975,7 @@ const NEUTRAL = {
 };
 const OVALS = ['oval', 'oval'], WINK = ['oval', 'arc'];
 const SHAPES = { happy: ['arc', 'arc'], euphoric: ['chev', 'chev'] };       // the eye on the viewer's left, then the other
-// which hands leave their pockets: [right, left]. Walking always brings both out.
+// which hands leave their pockets: [right, left]. Walking and dancing always bring both out.
 const HANDS_OUT = { happy: [1, 0], euphoric: [1, 1], surprised: [1, 1], curious: [1, 0], sleepy: [0, 0], sad: [0, 0], embarrassed: [1, 1], angry: [1, 1] };
 const POSES = {
   happy:       { mO: 0.75, mW: 0.062, brow: 0.6, browGap: 0.1, browT: 0.011, browW: 0.05, blush: 0.9, wag: 4, tailLift: 0.25, ear: -0.1, headPitch: -0.05, headTilt: 0.05, hx: -0.88, hy: 1.74, hz: 0.18 },
@@ -1039,17 +1041,20 @@ for (const b of buttons) {
   b.addEventListener('blur', () => { if (current === name && !fromPointer()) setEmotion(null); });
 }
 
-// idle / walk
-const idleBtn = document.getElementById('idle'), walkBtn = document.getElementById('walk');
+// idle / walk / dance
+const moveBtns = { idle: document.getElementById('idle'), walk: document.getElementById('walk'), dance: document.getElementById('dance') };
 const walk = { on: false, w: 0, phase: 0 }; // w eases 0..1 as the cat gets going; phase runs 0..1 over two steps
-function setWalking(on) {
-  if (on && walk.w < 0.05) walk.phase = 0.56; // the first step lifts the left foot
-  walk.on = on;
-  idleBtn.setAttribute('aria-pressed', String(!on)); walkBtn.setAttribute('aria-pressed', String(on));
+const dance = { on: false, w: 0, phase: 0 }; // the same, over four swings of the arms
+function setMove(name) {
+  if (name === 'walk' && walk.w < 0.05) walk.phase = 0.56; // the first step lifts the left foot
+  if (name === 'dance' && dance.w < 0.05) dance.phase = 0;
+  walk.on = name === 'walk'; dance.on = name === 'dance';
+  for (const k in moveBtns) moveBtns[k].setAttribute('aria-pressed', String(k === name));
   lastAttention = clock.elapsedTime;
 }
-idleBtn.addEventListener('click', () => setWalking(false));
-walkBtn.addEventListener('click', () => setWalking(true));
+function setWalking(on) { setMove(on ? 'walk' : 'idle'); }
+function setDancing(on) { setMove(on ? 'dance' : 'idle'); }
+for (const k in moveBtns) moveBtns[k].addEventListener('click', () => setMove(k));
 
 // for whoever embeds the cat. Emotions: the eight buttons, plus the sheet's own names.
 const ALIAS = { neutral: null, excited: 'euphoric', determined: 'angry' };
@@ -1060,7 +1065,7 @@ window.avatar = {
     if (name in ALIAS) name = ALIAS[name];
     setEmotion(name in POSES ? name : null);
   },
-  setMotion(name) { setWalking(name === 'walk'); },
+  setMotion(name) { setMove(name in moveBtns ? name : 'idle'); },
 };
 
 const POGO = { t: -1, hop: 0.46, hops: 2, height: 0.36 };
@@ -1132,6 +1137,7 @@ function step(p) {
   return F;
 }
 const CADENCE = 1.4, STRIDE = 0.12, LIFT = 0.08; // cycles per second; half a step's length; how high a foot lifts
+const TEMPO = 0.75; // dancing: cycles per second, four swings of the arms in each
 // Hands rest in the jacket pockets: the wrist stops at the pocket's opening and the plush hand is hidden inside.
 const POCKET = V3(0.5, 0.98, 0.2), POCKET_TIME = 0.25;
 
@@ -1141,7 +1147,7 @@ function tick() {
   shared.uTime.value = t;
 
   // getting bored: ramps in after being ignored while idle
-  const ignored = !current && !walk.on && t - lastAttention > PATIENCE;
+  const ignored = !current && !walk.on && !dance.on && t - lastAttention > PATIENCE;
   impatience += ((ignored ? 1 : 0) - impatience) * Math.min(dt * 3, 1);
   uiEl.classList.toggle('waiting', ignored);
 
@@ -1163,6 +1169,14 @@ function tick() {
     motion.footR = Math.max(0, Math.sin(t * 9.5)) * 0.3 * impatience * gate;
     motion.lean = 0.02 * Math.sin(t * 1.75) * impatience;
   }
+  // dancing the floss: both arms swing stiffly from side to side while the hips go the other way, and the arm that
+  // comes across the body passes in front of it for two swings, then behind it for two
+  dance.w += ((dance.on ? 1 : 0) - dance.w) * (1 - Math.exp(-dt * 4));
+  if (dance.w > 0.005) dance.phase = (dance.phase + dt * TEMPO * (0.55 + 0.45 * cur.pace)) % 1;
+  const floss = ease(clamp(dance.w, 0, 1)) * Math.sin(2 * TAU * dance.phase), front = clamp(1.6 * Math.sin(TAU * dance.phase), -1, 1);
+  motion.hx += 0.45 * floss; motion.lx += 0.45 * floss;
+  motion.hz += 0.3 * front * Math.max(0, floss); motion.lz += 0.3 * front * Math.max(0, -floss);
+  motion.crouch += 0.02 * Math.abs(floss);
   const km = 1 - Math.exp(-dt * 22);
   for (const key of Object.keys(motion)) smooth[key] += (motion[key] * CALM - smooth[key]) * km;
 
@@ -1200,8 +1214,8 @@ function tick() {
   const shift = (0.6 * Math.sin(t * 0.43) + 0.4 * Math.sin(t * 0.29 + 1.3)) * CALM;
   const squash = cur.squash + smooth.squash + pogoSquash;
   const crouch = cur.crouch + smooth.crouch + squash * 0.6 + w * 0.012;
-  const sway = 0.04 * w * s1 + 0.02 * still * shift;
-  const hipRoll = 0.035 * w * s1 - 0.01 * still * shift;
+  const sway = 0.04 * w * s1 + 0.02 * still * shift - 0.07 * floss * CALM;
+  const hipRoll = 0.035 * w * s1 - 0.01 * still * shift + 0.05 * floss * CALM;
   hips.position.set(sway, HIP_Y - crouch - 0.02 * w * Math.cos(2 * TAU * ph), 0.015 * w);
   hips.rotation.set(0.03 * w, -0.09 * w * c1, hipRoll);
 
@@ -1230,10 +1244,10 @@ function tick() {
     l.jeans.scale.y = clamp(len / (LEG1 + LEG2), 0.72, 1);
   }
 
-  // arms: in the pockets unless the cat is walking or the emotion needs the hand. Each takes about a quarter of a second
+  // arms: in the pockets unless the cat is walking, dancing or the emotion needs the hand. Each takes about a quarter of a second
   // to slide out, and its plush hand only shows once the wrist has cleared the pocket.
   for (const a of arms) {
-    const left = a.sx > 0, wantOut = walk.on || (current && HANDS_OUT[current][left ? 1 : 0]);
+    const left = a.sx > 0, wantOut = walk.on || dance.on || (current && HANDS_OUT[current][left ? 1 : 0]);
     a.out = clamp(a.out + (wantOut ? dt : -dt) / POCKET_TIME, 0, 1);
     const o = ease(a.out);
     a.hand.visible = a.out > 0.4; a.pouch.visible = !a.hand.visible;

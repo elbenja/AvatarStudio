@@ -85,6 +85,7 @@
     .spot, .spot[aria-pressed="true"] { position: static; transform: none; justify-content: center; padding: 0 2px; font-size: 14px; }
     .dot { display: none; }
     .foot { position: static; grid-column: 1 / -1; grid-row: 1; flex-direction: row; justify-content: space-between; }
+    .mode button { min-width: 0; padding: 0 10px; font-size: 14px; } /* the moves and the hint share one row */
   }
   @media (prefers-reduced-motion: reduce) {
     .waiting .dot { animation: none; }
@@ -113,6 +114,7 @@
     <div class="mode" role="group" aria-label="Movement">
       <button id="stand" aria-pressed="true">Stand</button>
       <button id="skate" aria-pressed="false">Skate</button>
+      <button id="dance" aria-pressed="false">Dance</button>
       <button id="talk" aria-pressed="false">Talk</button>
     </div>
     <div class="hint">Drag to turn · tap him to hop</div>
@@ -1058,19 +1060,22 @@ for (const b of buttons) {
   b.addEventListener('blur', () => { if (current === name && !fromPointer()) setEmotion(null); });
 }
 
-// stand / skate / talk
-const stageBtns = { stand: document.getElementById('stand'), skate: document.getElementById('skate'), talk: document.getElementById('talk') };
+// stand / skate / dance / talk
+const stageBtns = { stand: document.getElementById('stand'), skate: document.getElementById('skate'), dance: document.getElementById('dance'), talk: document.getElementById('talk') };
 const skate = { on: false, w: 0, phase: 0, speed: 0 }; // w eases 0..1 as he gets going; phase runs 0..1 over two pushes
+const dance = { on: false, w: 0, phase: 0 }; // the same, over one point up and one point down
 // Talking to the camera: a close-up, sunglasses off. `level` is how loud his voice is right now and `live` whether he is
 // speaking or listening. Left alone he chatters by himself; a voice drives him through avatar.voice(level), 0..1.
 const talk = { on: false, w: 0, level: 0, live: 0, ext: null };
 function setStage(name) {
   if (name === 'skate' && skate.w < 0.05) skate.phase = 0.97; // he starts with a push of the left skate
-  skate.on = name === 'skate'; talk.on = name === 'talk';
+  if (name === 'dance' && dance.w < 0.05) dance.phase = 0;
+  skate.on = name === 'skate'; dance.on = name === 'dance'; talk.on = name === 'talk';
   for (const k in stageBtns) stageBtns[k].setAttribute('aria-pressed', String(k === name));
   lastAttention = clock.elapsedTime;
 }
 function setSkating(on) { setStage(on ? 'skate' : 'stand'); }
+function setDancing(on) { setStage(on ? 'dance' : 'stand'); }
 for (const k in stageBtns) stageBtns[k].addEventListener('click', () => setStage(k));
 // For the page that hosts him: avatar.setStage('talk'), then avatar.voice(level) on every frame of audio (null hands
 // the talking back to him), and avatar.setEmotion('happy' | ... | null) for how he feels meanwhile.
@@ -1153,6 +1158,7 @@ function stride(p) {
   return F;
 }
 const CADENCE = 1 / 2.4, SPEED = 0.62; // strides per second, units per second
+const TEMPO = 0.8; // dancing: cycles per second, a point up and a point down in each
 const TALK_Y = 2.52, TALK_ZOOM = 1.55, TALK_WIDE = 2.6;  // the close-up: where the camera looks, how far it closes in, the width it keeps in view
 
 function tick() {
@@ -1161,7 +1167,7 @@ function tick() {
   shared.uTime.value = t;
 
   // losing patience: ramps in after being ignored while standing, with short pauses between tantrums
-  const ignored = !current && !skate.on && !talk.on && t - lastAttention > PATIENCE;
+  const ignored = !current && !skate.on && !dance.on && !talk.on && t - lastAttention > PATIENCE;
   impatience += ((ignored ? 1 : 0) - impatience) * Math.min(dt * 3, 1);
   uiEl.classList.toggle('waiting', ignored);
 
@@ -1215,6 +1221,15 @@ function tick() {
     motion.hy += gest * (0.6 + 0.09 * Math.sin(t * 3.1 + 1) + 0.1 * lv);
     motion.hz += gest * (0.5 + 0.07 * Math.sin(t * 2.3 + 0.5));
   }
+  // dancing the disco point: his right hand points up and back at the sky, then down in front of him, clear of his belly,
+  // holding each for a beat; his hips pop out to the side he points to, and his head follows the hand
+  dance.w += ((dance.on ? 1 : 0) - dance.w) * (1 - Math.exp(-dt * 4));
+  if (dance.w > 0.005) dance.phase = (dance.phase + dt * TEMPO * (0.55 + 0.45 * cur.pace)) % 1;
+  const d = ease(clamp(dance.w, 0, 1)), up = ease(clamp(0.5 + 0.9 * Math.sin(TAU * dance.phase), 0, 1));
+  motion.hx += d * lerp(0.25, -0.22, up); motion.hy += d * lerp(-0.2, 1.3, up); motion.hz += d * lerp(0.95, -0.3, up);
+  motion.turn += d * lerp(0.25, -0.15, up); motion.headTurn += d * lerp(0.1, -0.2, up); motion.headPitch += d * lerp(0.12, -0.15, up);
+  motion.crouch += d * 0.035 * Math.abs(Math.sin(TAU * dance.phase));
+  const hipPop = d * (1 - 2 * up) * CALM;
   const bothHands = clamp(cur.both + gest * smoothstep(Math.sin(t * 0.5 + 1), 0.1, 0.6), 0, 1);
   const km = 1 - Math.exp(-dt * 22);
   for (const key of Object.keys(motion)) smooth[key] += (motion[key] * CALM - smooth[key]) * km;
@@ -1258,8 +1273,8 @@ function tick() {
   const shift = (0.6 * Math.sin(t * 0.43) + 0.4 * Math.sin(t * 0.29 + 1.3)) * CALM;
   const squash = cur.squash + smooth.squash + pogoSquash;
   const crouch = cur.crouch + smooth.crouch + squash * 0.6 + w * 0.085;
-  const sway = -0.085 * w * Math.sin(TAU * (ph - 0.04)) + 0.03 * still * shift;
-  const hipRoll = 0.045 * w * s1 - 0.014 * still * shift;
+  const sway = -0.085 * w * Math.sin(TAU * (ph - 0.04)) + 0.03 * still * shift + 0.05 * hipPop;
+  const hipRoll = 0.045 * w * s1 - 0.014 * still * shift - 0.04 * hipPop;
   hips.position.set(sway, HIP_Y - crouch + 0.02 * w * Math.sin(2 * TAU * ph - 0.5), 0.03 * w - 0.02 * braking);
   hips.rotation.set(0.05 * w, 0.09 * w * s1, hipRoll);
 

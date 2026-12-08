@@ -39,7 +39,7 @@ export function Pitch({ sent = false }: PitchProps) {
   return (
     <div className="sd-pitch sd-pitch--hero">
       <div className="sd-pitch-stage">
-        <Stage who={who} mood={mood(sent ? 'Euphoric' : 'Curious')} moving={!calm} bounce={calm ? 0.4 : 1} turn={TURN.home} pad={PAD_FOR[who] ?? PAD} sweep={false} pointer="ignore" />
+        <Stage who={who} mood={mood(sent ? 'Euphoric' : 'Curious')} motion={calm ? 'idle' : 'move'} bounce={calm ? 0.4 : 1} turn={TURN.home} pad={PAD_FOR[who] ?? PAD} sweep={false} pointer="ignore" />
       </div>
       <div className="sd-pitch-hem" aria-hidden="true" />
       <div className="sd-pitch-tags" aria-hidden="true">

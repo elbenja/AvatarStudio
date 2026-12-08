@@ -16,6 +16,10 @@ describe.each(Object.entries(CHARACTER_SOURCES))('%s (%s)', (_id, file) => {
     expect(out).toMatch(/^export const ui = "<div id=\\"(ui|spots)\\"/m);
   });
 
+  it('hands the studio its move and its dance', () => {
+    expect(out).toMatch(/^host\.api = \{ setEmotion, setMode: set(Skating|Walking|Floating), setDancing, /m);
+  });
+
   it('routes size, time, loop and listeners through the host', () => {
     expect(out).not.toMatch(/\binner(Width|Height)\b|clock\.elapsedTime|setAnimationLoop/);
     expect(out).toContain('* host.speed');
