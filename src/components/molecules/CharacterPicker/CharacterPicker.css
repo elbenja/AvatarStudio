@@ -1,11 +1,11 @@
 .sd-chars { display: grid; gap: 8px; grid-template-columns: repeat(2, minmax(0, 1fr)); }
 
-/* A row shows 4.5 tiles, so the one cut in half says there are more. Its 6px gaps and slim tiles add up to the
-   height four full tiles had here with 8px gaps. Whichever end has tiles out of view fades. */
+/* A row shows 4.5 tiles, so the one cut in half says there are more. Tight gaps and slim tiles keep them at least
+   as tall as four full tiles were here with 8px gaps. Whichever end has tiles out of view fades. */
 @property --sd-chars-fade-before { syntax: "<length>"; inherits: false; initial-value: 0px; }
 @property --sd-chars-fade-after { syntax: "<length>"; inherits: false; initial-value: 0px; }
 .sd-chars.sd-chars--row {
-  --gap: 6px;
+  --gap: 4px;
   position: relative; display: flex; gap: var(--gap);
   /* Scrolling clips: 2px of room keeps a tile's hover lift whole. */
   padding: 2px 0; margin: -2px 0;
@@ -15,6 +15,6 @@
 }
 .sd-chars.sd-chars--row::-webkit-scrollbar { display: none; }
 .sd-chars.sd-chars--row > * { flex: none; width: calc((100% - 4 * var(--gap)) / 4.5); }
-.sd-chars--row.has-before { --sd-chars-fade-before: 32px; }
-.sd-chars--row.has-after { --sd-chars-fade-after: 32px; }
+.sd-chars--row.has-before { --sd-chars-fade-before: 19px; }
+.sd-chars--row.has-after { --sd-chars-fade-after: 19px; }
 @media (prefers-reduced-motion: no-preference) { .sd-chars--row { scroll-behavior: smooth; } }
