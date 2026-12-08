@@ -12,7 +12,7 @@ describe.each(Object.entries(CHARACTER_SOURCES))('%s (%s)', (_id, file) => {
 
   it('exports boot(host), meta and the detached controls', () => {
     expect(out).toMatch(/^export function boot\(host\) \{$/m);
-    expect(out).toMatch(/^export const meta = \{"tall":[\d.]+,"wide":[\d.]+,"mode":"(skate|walk)"\};$/m);
+    expect(out).toMatch(/^export const meta = \{"tall":[\d.]+,"wide":[\d.]+,"mode":"(skate|walk|float)"\};$/m);
     expect(out).toMatch(/^export const ui = "<div id=\\"(ui|spots)\\"/m);
   });
 

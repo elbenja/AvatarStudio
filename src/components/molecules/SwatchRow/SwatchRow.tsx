@@ -8,7 +8,7 @@ export interface SwatchRowProps {
   onPick: (id: CharacterId) => void;
 }
 
-/** The four characters as their signature colours. */
+/** The characters as their signature colours. */
 export function SwatchRow({ who, onPick }: SwatchRowProps) {
   return (
     <div className="sd-swatches" role="group" aria-label="Characters">

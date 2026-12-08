@@ -1,7 +1,7 @@
 import type * as THREE from 'three';
 import type { OrbitControls } from 'three/addons/controls/OrbitControls.js';
 
-export type CharacterId = 'bear' | 'robot' | 'cat' | 'pig';
+export type CharacterId = 'bear' | 'robot' | 'cat' | 'pig' | 'astronaut';
 
 /** -1 is neutral; 0–7 index into EMOTIONS. */
 export type Mood = number;
@@ -44,7 +44,7 @@ export interface AvatarHost {
 export interface AvatarMeta {
   tall: number;
   wide: number;
-  mode: 'skate' | 'walk';
+  mode: 'skate' | 'walk' | 'float';
 }
 
 export interface AvatarModule {

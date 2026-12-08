@@ -1,0 +1,929 @@
+<!DOCTYPE html>
+<!--
+  Baby Astronaut: a matte, hand-sculpted toy astronaut in three.js.
+  Run: open this file in a browser. Everything is in this one file; three.js comes from a CDN, so it needs a connection.
+  Adjust: the LOOK block at the top of the script holds the colours, the glow strengths, the bloom and how uneven the sculpting is.
+-->
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Baby Astronaut</title>
+<style>
+  /* Layout: he stands centre stage; emotion labels orbit him in an arc with the stand / float switch
+     under his boots. On narrow screens everything collapses into a tray. */
+  :root {
+    color-scheme: light;
+    --bg: #ede5e3;
+    --ink: #2a2624;
+    --muted: #8d8480;
+    --pill: rgba(255, 255, 255, .82);
+    --line: rgba(42, 38, 36, .16);
+    --accent: #f08a3c;        /* the visor ring */
+    --type: ui-rounded, "SF Pro Rounded", "Nunito", system-ui, sans-serif;
+    --rx: min(46vh, calc(50vw - 84px));
+    --ry: 36vh;
+    --free: 100vh;
+    --side: 100vh;
+  }
+  html, body { margin: 0; height: 100%; background: var(--bg); overflow: hidden; }
+  canvas { position: fixed; inset: 0; display: block; touch-action: none; cursor: grab; }
+  canvas:active { cursor: grabbing; }
+
+  .poster {
+    position: fixed; left: 50%; top: calc(var(--free) / 2); width: var(--side); height: var(--side); transform: translate(-50%, -50%);
+    pointer-events: none; z-index: 1; transition: opacity .6s ease;
+  }
+  .poster.gone, .poster:not([src^="data:image"]) { opacity: 0; }
+
+  .ui { position: fixed; inset: 0; z-index: 2; pointer-events: none; font-family: var(--type); }
+  .spot, .mode button {
+    pointer-events: auto; font: 500 16px/1 var(--type); color: var(--ink);
+    cursor: pointer; user-select: none; -webkit-user-select: none; -webkit-tap-highlight-color: transparent; touch-action: manipulation;
+    transition: background .18s ease, color .18s ease, border-color .18s ease, transform .18s ease;
+  }
+  .spot {
+    position: absolute;
+    left: calc(50% + var(--x) * var(--rx)); top: calc(var(--free) / 2 + var(--y) * var(--ry));
+    transform: translate(-50%, -50%);
+    display: inline-flex; align-items: center; gap: 9px; min-height: 44px; padding: 0 18px;
+    background: var(--pill); border: 1px solid var(--line); border-radius: 999px;
+  }
+  .spot.toward-right { flex-direction: row-reverse; } /* dot always faces him */
+  .dot { width: 9px; height: 9px; border-radius: 50%; background: var(--accent); flex: none; transition: background .18s ease; }
+  @media (hover: hover) { .spot:hover { border-color: var(--ink); } }
+  .spot:focus-visible, .mode button:focus-visible { outline: 2px solid var(--ink); outline-offset: 3px; }
+  .spot[aria-pressed="true"] {
+    background: var(--ink); border-color: var(--ink); color: #fff; font-weight: 600;
+    transform: translate(-50%, -50%) scale(1.07);
+  }
+  .spot[aria-pressed="true"] .dot { background: #fff; }
+
+  .foot {
+    position: absolute; left: 0; right: 0; bottom: calc(14px + env(safe-area-inset-bottom, 0px));
+    display: flex; flex-direction: column; align-items: center; gap: 8px;
+  }
+  .mode { display: inline-flex; padding: 4px; gap: 4px; background: var(--pill); border: 1px solid var(--line); border-radius: 999px; }
+  .mode button { min-height: 40px; min-width: 84px; padding: 0 18px; border: 0; border-radius: 999px; background: transparent; }
+  .mode button[aria-pressed="true"] { background: var(--accent); color: #fff; font-weight: 600; }
+  .hint { font: 500 13px/1.3 var(--type); color: var(--muted); }
+
+  @media (max-aspect-ratio: 23/20), (max-width: 720px) {
+    .ui {
+      inset: auto 0 0 0; display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 8px;
+      padding: 10px 16px calc(10px + env(safe-area-inset-bottom, 0px));
+    }
+    .spot, .spot[aria-pressed="true"] { position: static; transform: none; justify-content: center; padding: 0 2px; font-size: 14px; }
+    .dot { display: none; }
+    .foot { position: static; grid-column: 1 / -1; grid-row: 1; flex-direction: row; justify-content: space-between; }
+    .mode button { min-width: 0; padding: 0 12px; font-size: 14px; } /* the moves and the hint share one row */
+  }
+  @media (prefers-reduced-motion: reduce) { .spot, .poster, .mode button { transition: none; } }
+</style>
+<script type="importmap">
+{ "imports": {
+  "three": "https://cdn.jsdelivr.net/npm/three@0.170.0/build/three.module.js",
+  "three/addons/": "https://cdn.jsdelivr.net/npm/three@0.170.0/examples/jsm/"
+} }
+</script>
+</head>
+<body>
+<img id="poster" class="poster" alt="" src="data:image/jpeg;base64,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">
+<div id="ui" class="ui">
+  <button class="spot toward-right" style="--x:-.92;--y:-.72" data-emo="happy" aria-pressed="false"><span class="dot"></span>Happy</button>
+  <button class="spot toward-right" style="--x:-1.05;--y:-.24" data-emo="euphoric" aria-pressed="false"><span class="dot"></span>Euphoric</button>
+  <button class="spot toward-right" style="--x:-1.05;--y:.24" data-emo="surprised" aria-pressed="false"><span class="dot"></span>Surprised</button>
+  <button class="spot toward-right" style="--x:-.92;--y:.72" data-emo="curious" aria-pressed="false"><span class="dot"></span>Curious</button>
+  <button class="spot" style="--x:.92;--y:-.72" data-emo="sleepy" aria-pressed="false"><span class="dot"></span>Sleepy</button>
+  <button class="spot" style="--x:1.05;--y:-.24" data-emo="sad" aria-pressed="false"><span class="dot"></span>Sad</button>
+  <button class="spot" style="--x:1.05;--y:.24" data-emo="embarrassed" aria-pressed="false"><span class="dot"></span>Embarrassed</button>
+  <button class="spot" style="--x:.92;--y:.72" data-emo="angry" aria-pressed="false"><span class="dot"></span>Angry</button>
+  <div class="foot">
+    <div class="mode" role="group" aria-label="Pose">
+      <button id="stand" aria-pressed="true">Stand</button>
+      <button id="float" aria-pressed="false">Float</button>
+    </div>
+    <div class="hint">Drag to look around</div>
+  </div>
+</div>
+<script>
+  // Shared by the poster (before 3D loads) and the camera, so both frame him identically.
+  // V = world units visible vertically: he always gets at least TALL units of free height, and 3.1 across.
+  window.TALL = 4.5;
+  window.framing = () => {
+    const w = innerWidth, h = innerHeight;
+    const tray = matchMedia('(max-aspect-ratio: 23/20), (max-width: 720px)').matches;
+    const panel = tray ? document.getElementById('ui').offsetHeight : 0;
+    const free = h - panel;
+    const V = Math.max(TALL * h / free, 3.1 * h / w);
+    const root = document.documentElement.style;
+    root.setProperty('--free', free + 'px');
+    root.setProperty('--side', (TALL / V) * h + 'px');
+    return { V, panel };
+  };
+  window.framing();
+</script>
+<script type="module">
+import * as THREE from 'three';
+import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
+import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
+import { EffectComposer } from 'three/addons/postprocessing/EffectComposer.js';
+import { RenderPass } from 'three/addons/postprocessing/RenderPass.js';
+import { UnrealBloomPass } from 'three/addons/postprocessing/UnrealBloomPass.js';
+import { OutputPass } from 'three/addons/postprocessing/OutputPass.js';
+
+// ---------- the look: every colour and strength worth adjusting ----------
+const LOOK = {
+  bg: '#ede5e3',
+  suit: '#f5f1f0',            // matte white
+  warmth: [0.9, 1.05, 1.02],  // how shadow tints the suit: red fades slowest, so folds stay warm and a little pink
+  visor: '#040405',
+  glow: '#ffa862',            // the visor ring
+  ring: 3,                  // how hard the ring burns (above 1 it starts to bloom)
+  mood: {                     // the ring's colour for each emotion
+    happy: '#ffc247', euphoric: '#ffd76a', surprised: '#fff0dc', curious: '#58dcc4',
+    sleepy: '#8c7dff', sad: '#4f86ff', embarrassed: '#ff5f8f', angry: '#ff1f0f',
+  },
+  flame: '#ffa24e', dust: '#f4bf9c',
+  nozzle: [1.3, 5],           // the exhaust slot: standing, thrusting
+  exhaustLight: [0.02, 0.3],  // warm light the exhaust throws on him: standing, thrusting
+  bloom: { strength: 0.32, radius: 0.5, threshold: 1.15 },
+  wobble: 1,                  // how uneven the sculpting is: 0 gives perfect primitives, 2 is plainly lumpy
+};
+const CALM = matchMedia('(prefers-reduced-motion: reduce)').matches ? 0.3 : 1;
+const lerp = (a, b, t) => a + (b - a) * t;
+const clamp = THREE.MathUtils.clamp;
+const smoothstep = (x, a, b) => THREE.MathUtils.smoothstep(x, a, b);
+const V3 = (x = 0, y = 0, z = 0) => new THREE.Vector3(x, y, z);
+
+// ---------- renderer / scene ----------
+const renderer = new THREE.WebGLRenderer();
+renderer.toneMapping = THREE.NeutralToneMapping; // leaves a white suit white
+document.body.prepend(renderer.domElement);
+
+const scene = new THREE.Scene();
+scene.background = new THREE.Color(LOOK.bg);
+// The whole frame passes through the tone mapping, the backdrop too, which would leave it darker than the page around
+// the canvas. So whatever backdrop the scene is given is swapped for the colour that comes out as the one asked for.
+// On a pale page that colour is brighter than white, so the bloom starts above it: a backdrop must never glow.
+const backdrop = new THREE.Color();
+function setBackdrop(asked) {
+  scene.background = untoned(backdrop.copy(asked));
+  bloom.threshold = Math.max(LOOK.bloom.threshold, 0.2126 * backdrop.r + 0.7152 * backdrop.g + 0.0722 * backdrop.b + 0.1);
+}
+function untoned(c) { // NeutralToneMapping, run backwards
+  const P = Math.min(Math.max(c.r, c.g, c.b), 0.999);
+  if (P >= 0.76) {
+    const peak = 0.0576 / (1 - P) + 0.52, g = 1 - 1 / (0.15 * (peak - P) + 1), k = peak / P / (1 - g);
+    c.setRGB((c.r - g * P) * k, (c.g - g * P) * k, (c.b - g * P) * k);
+  }
+  const m = Math.max(0, Math.min(c.r, c.g, c.b));
+  return c.addScalar(m < 0.04 ? Math.sqrt(m / 6.25) - m : 0.04);
+}
+scene.environment = new THREE.PMREMGenerator(renderer).fromScene(new RoomEnvironment()).texture;
+scene.environmentIntensity = 0.4;
+
+// the main view is three-quarter: he faces a little to the left, his pack showing behind him
+const LOOK_Y = 1.75, CAM_D = 10.5, CAM_AZ = 0.62, CAM_EL = 0.09;
+const HOME = [CAM_D * Math.sin(CAM_AZ) * Math.cos(CAM_EL), LOOK_Y + CAM_D * Math.sin(CAM_EL), CAM_D * Math.cos(CAM_AZ) * Math.cos(CAM_EL)];
+const camera = new THREE.PerspectiveCamera(24, 1, 1, 50);
+camera.position.set(...HOME);
+const controls = new OrbitControls(camera, renderer.domElement);
+controls.target.set(0, LOOK_Y, 0);
+controls.enableDamping = true;
+controls.enablePan = false;
+controls.minDistance = 5.5;
+controls.maxDistance = 15;
+controls.minPolarAngle = 0.6;
+controls.maxPolarAngle = 1.7;
+
+// bloom: only what is brighter than white glows, which is the visor ring and the exhaust
+const composer = new EffectComposer(renderer, new THREE.WebGLRenderTarget(1, 1, { type: THREE.HalfFloatType, samples: 4 }));
+const renderPass = new RenderPass(scene, camera);
+composer.addPass(renderPass);
+const bloom = new UnrealBloomPass(new THREE.Vector2(1, 1), LOOK.bloom.strength, LOOK.bloom.radius, LOOK.bloom.threshold);
+composer.addPass(bloom);
+composer.addPass(new OutputPass());
+
+let pixelRatio = Math.min(devicePixelRatio, 1.5);
+function fit() {
+  const { V, panel } = window.framing(), w = innerWidth, h = innerHeight;
+  camera.aspect = w / h;
+  camera.fov = THREE.MathUtils.radToDeg(2 * Math.atan(V / 2 / CAM_D));
+  if (panel) camera.setViewOffset(w, h, 0, panel / 2, w, h); else camera.clearViewOffset();
+  camera.updateProjectionMatrix();
+  renderer.setPixelRatio(pixelRatio); renderer.setSize(w, h);
+  composer.setPixelRatio(pixelRatio); composer.setSize(w, h);
+}
+fit();
+addEventListener('resize', fit);
+
+// Soft studio light: a broad key from the upper left, a faint fill from the right, and the room. The two lamps turn
+// with the camera, as if he stood on a turntable in front of them, so he is lit the same from every side.
+const key = new THREE.DirectionalLight('#fff8f3', 1.5);
+key.position.set(-3.5, 5.5, 4.5);
+const fill = new THREE.DirectionalLight('#eef1ff', 0.45);
+fill.position.set(4.5, 2, 3);
+const lamps = new THREE.Group();
+lamps.add(key, fill);
+scene.add(lamps, new THREE.HemisphereLight('#ffffff', '#eadddd', 0.95));
+
+// ---------- sculpting: every part is the zero surface of a distance field, so forms can melt into each other ----------
+const smin = (a, b, k) => { const h = Math.max(k - Math.abs(a - b), 0) / k; return Math.min(a, b) - h * h * k * 0.25; };
+const smax = (a, b, k) => -smin(-a, -b, k);
+function ellipsoid(x, y, z, rx, ry, rz) {
+  const k0 = Math.hypot(x / rx, y / ry, z / rz), k1 = Math.hypot(x / (rx * rx), y / (ry * ry), z / (rz * rz));
+  return k1 > 1e-6 ? k0 * (k0 - 1) / k1 : -Math.min(rx, ry, rz);
+}
+// a rounded stick from a to b, its radius going from ra to rb
+function capsule(x, y, z, ax, ay, az, bx, by, bz, ra, rb = ra) {
+  const ex = bx - ax, ey = by - ay, ez = bz - az;
+  const t = clamp(((x - ax) * ex + (y - ay) * ey + (z - az) * ez) / (ex * ex + ey * ey + ez * ez), 0, 1);
+  return Math.hypot(x - ax - ex * t, y - ay - ey * t, z - az - ez * t) - lerp(ra, rb, t);
+}
+// a pillow: between a ball (p = 2) and a box (large p)
+function superq(x, y, z, a, b, c, p) {
+  const k = Math.pow(Math.pow(Math.abs(x / a), p) + Math.pow(Math.abs(y / b), p) + Math.pow(Math.abs(z / c), p), 1 / p);
+  return (k - 1) * Math.min(a, b, c);
+}
+// a box with half sizes a, b, c and its edges rounded to r
+function roundBox(x, y, z, a, b, c, r) {
+  const qx = Math.abs(x) - a + r, qy = Math.abs(y) - b + r, qz = Math.abs(z) - c + r;
+  return Math.hypot(Math.max(qx, 0), Math.max(qy, 0), Math.max(qz, 0)) + Math.min(Math.max(qx, qy, qz), 0) - r;
+}
+// a rounded disc: centre height y0, half height h, radius R, edge radius r
+function barrel(x, y, z, y0, h, R, r) {
+  const d2 = Math.hypot(x, z) - R + r, dy = Math.abs(y - y0) - h + r;
+  return Math.hypot(Math.max(d2, 0), Math.max(dy, 0)) + Math.min(Math.max(d2, dy), 0) - r;
+}
+// a padded ring around the y axis: at height y0, radius R, thickness r
+const ring = (x, y, z, y0, R, r) => Math.hypot(Math.hypot(x, z) - R, y - y0) - r;
+// The sculptor's hand: a point is pushed around by a slow, uneven swell before a form is measured, so nothing comes
+// out as a perfect primitive. `seed` makes each part, and each side of the body, uneven in its own way.
+const _hand = [0, 0, 0];
+function hand(x, y, z, amp, freq, seed) {
+  const a = amp * LOOK.wobble;
+  _hand[0] = x + a * (Math.sin(y * freq + seed) + 0.5 * Math.sin(z * freq * 1.7 + seed * 2.1));
+  _hand[1] = y + a * (Math.sin(z * freq * 1.1 + seed * 1.3) + 0.5 * Math.sin(x * freq * 1.9 + seed * 0.7));
+  _hand[2] = z + a * (Math.sin(x * freq * 0.9 + seed * 1.9) + 0.5 * Math.sin(y * freq * 1.6 + seed * 2.9));
+  return _hand;
+}
+
+// Surface nets: one vertex in every grid cell the surface passes through, each then pulled onto the surface.
+// `shade` is the field of everything nearby. Probing it bakes soft shadow into the vertex colours: how open the
+// spot is (dark in folds and where parts touch) and how much light from `SKY`, overhead, reaches it.
+const SKY = V3(0, 0.98, 0.2).normalize();
+function sculpt(field, lo, hi, cell, shade = field) {
+  const nx = Math.ceil((hi[0] - lo[0]) / cell) + 1, ny = Math.ceil((hi[1] - lo[1]) / cell) + 1, nz = Math.ceil((hi[2] - lo[2]) / cell) + 1;
+  const at = (i, j, k) => i + nx * (j + ny * k);
+  const val = new Float32Array(nx * ny * nz), vertOf = new Int32Array(nx * ny * nz).fill(-1), pos = [], idx = [];
+  for (let k = 0, n = 0; k < nz; k++) for (let j = 0; j < ny; j++) for (let i = 0; i < nx; i++)
+    val[n++] = field(lo[0] + i * cell, lo[1] + j * cell, lo[2] + k * cell);
+
+  const corner = new Float32Array(8); // corner c sits at (c & 1, c >> 1 & 1, c >> 2)
+  const EDGES = [[0, 1], [2, 3], [4, 5], [6, 7], [0, 2], [1, 3], [4, 6], [5, 7], [0, 4], [1, 5], [2, 6], [3, 7]];
+  for (let k = 0; k < nz - 1; k++) for (let j = 0; j < ny - 1; j++) for (let i = 0; i < nx - 1; i++) {
+    for (let c = 0; c < 8; c++) corner[c] = val[at(i + (c & 1), j + (c >> 1 & 1), k + (c >> 2))];
+    let sx = 0, sy = 0, sz = 0, n = 0;
+    for (const [a, b] of EDGES) {
+      if ((corner[a] < 0) === (corner[b] < 0)) continue;
+      const t = corner[a] / (corner[a] - corner[b]);
+      sx += lerp(a & 1, b & 1, t); sy += lerp(a >> 1 & 1, b >> 1 & 1, t); sz += lerp(a >> 2, b >> 2, t); n++;
+    }
+    if (!n) continue;
+    vertOf[at(i, j, k)] = pos.length / 3;
+    pos.push(lo[0] + (i + sx / n) * cell, lo[1] + (j + sy / n) * cell, lo[2] + (k + sz / n) * cell);
+  }
+  // every grid edge the surface crosses is shared by four cells: join their vertices, facing outward
+  const STEP = [[1, 0, 0], [0, 1, 0], [0, 0, 1]];
+  for (let k = 1; k < nz - 1; k++) for (let j = 1; j < ny - 1; j++) for (let i = 1; i < nx - 1; i++) {
+    const v0 = val[at(i, j, k)];
+    for (let a = 0; a < 3; a++) {
+      const v1 = val[at(i + STEP[a][0], j + STEP[a][1], k + STEP[a][2])];
+      if ((v0 < 0) === (v1 < 0)) continue;
+      const b = STEP[(a + 1) % 3], c = STEP[(a + 2) % 3];
+      const q0 = vertOf[at(i, j, k)], q1 = vertOf[at(i - b[0], j - b[1], k - b[2])];
+      const q2 = vertOf[at(i - b[0] - c[0], j - b[1] - c[1], k - b[2] - c[2])], q3 = vertOf[at(i - c[0], j - c[1], k - c[2])];
+      if (v0 < 0) idx.push(q0, q1, q2, q0, q2, q3); else idx.push(q0, q2, q1, q0, q3, q2);
+    }
+  }
+
+  const E = 0.012, count = pos.length / 3, nor = new Float32Array(count * 3), col = new Float32Array(count * 3);
+  for (let v = 0; v < count; v++) {
+    let x = pos[v * 3], y = pos[v * 3 + 1], z = pos[v * 3 + 2];
+    let gx = field(x + E, y, z) - field(x - E, y, z), gy = field(x, y + E, z) - field(x, y - E, z), gz = field(x, y, z + E) - field(x, y, z - E);
+    const g2 = gx * gx + gy * gy + gz * gz || 1, s = -field(x, y, z) * 2 * E / g2, m = 1 / Math.sqrt(g2);
+    x += gx * s; y += gy * s; z += gz * s; // one Newton step along the gradient
+    gx *= m; gy *= m; gz *= m;
+    pos[v * 3] = x; pos[v * 3 + 1] = y; pos[v * 3 + 2] = z;
+    nor[v * 3] = gx; nor[v * 3 + 1] = gy; nor[v * 3 + 2] = gz;
+    let open = 0, lit = 0;
+    for (const [reach, weight] of [[0.06, 0.35], [0.14, 0.35], [0.28, 0.2], [0.5, 0.1]])
+      open += weight * clamp(shade(x + gx * reach, y + gy * reach, z + gz * reach) / reach, 0, 1);
+    open *= clamp(1 + shade(x, y, z) / 0.03, 0, 1); // buried inside another part: fully covered
+    const facing = gx * SKY.x + gy * SKY.y + gz * SKY.z; // surfaces turned away are already dark
+    if (facing > 0.1) for (const [reach, weight] of [[0.15, 0.3], [0.4, 0.4], [0.8, 0.3]])
+      lit += weight * clamp(shade(x + SKY.x * reach, y + SKY.y * reach, z + SKY.z * reach) / (reach * facing), 0, 1);
+    lit = lerp(1, lit, smoothstep(facing, 0.1, 0.4));
+    const light = lerp(0.7, 1, lit) * lerp(0.58, 1, open * open);
+    for (let c = 0; c < 3; c++) col[v * 3 + c] = Math.pow(light, LOOK.warmth[c]);
+  }
+  const g = new THREE.BufferGeometry();
+  g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
+  g.setAttribute('normal', new THREE.BufferAttribute(nor, 3));
+  g.setAttribute('color', new THREE.BufferAttribute(col, 3));
+  g.setIndex(idx);
+  return g;
+}
+// where a ray first meets a field's surface
+function hit(field, ox, oy, oz, dx, dy, dz, far = 3) {
+  const step = 0.008; let s = 0;
+  while (field(ox + dx * s, oy + dy * s, oz + dz * s) > 0) { s += step; if (s > far) return null; }
+  let a = s - step, b = s;
+  for (let i = 0; i < 10; i++) { const m = (a + b) / 2; if (field(ox + dx * m, oy + dy * m, oz + dz * m) > 0) a = m; else b = m; }
+  return V3(ox + dx * b, oy + dy * b, oz + dz * b);
+}
+// ---------- the suit: matte white clay. Its roughness wanders a little, and the surface carries faint dents and grain ----------
+const NOISE = /* glsl */`
+  float h31(vec3 p) { p = fract(p * vec3(.1031, .1030, .0973)); p += dot(p, p.yzx + 33.33); return fract((p.x + p.y) * p.z); }
+  float vnoise(vec3 p) {
+    vec3 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 * f);
+    return mix(mix(mix(h31(i), h31(i + vec3(1, 0, 0)), f.x), mix(h31(i + vec3(0, 1, 0)), h31(i + vec3(1, 1, 0)), f.x), f.y),
+               mix(mix(h31(i + vec3(0, 0, 1)), h31(i + vec3(1, 0, 1)), f.x), mix(h31(i + vec3(0, 1, 1)), h31(i + vec3(1, 1, 1)), f.x), f.y), f.z);
+  }`;
+// the dents and the grain as a slope added to the normal; the grain fades out before it is too small to draw
+const GRAIN = /* glsl */`
+  {
+    vec3 q = vObj * 23.0, r = vObj.yzx * 64.0 + 2.0;
+    vec3 slope = vec3(cos(q.x + 1.7 * sin(q.y)), cos(q.y + 1.7 * sin(q.z)), cos(q.z + 1.7 * sin(q.x)));
+    float fine = 1.0 - smoothstep(0.1, 0.3, length(fwidth(vObj)) * 64.0 / 6.2832);
+    slope += fine * 0.7 * vec3(cos(r.x) * sin(r.y), cos(r.y) * sin(r.z), cos(r.z) * sin(r.x));
+    normal = normalize(normal - 0.014 * (normalMatrix * slope));
+  }`;
+// every material that needs to know where on the part it is gets the part's own coordinates as vObj
+const withObj = s => { s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nvarying vec3 vObj;').replace('#include <begin_vertex>', '#include <begin_vertex>\nvObj = position;'); };
+function clay(color) {
+  const m = new THREE.MeshPhysicalMaterial({ color, roughness: 0.84, metalness: 0, sheen: 0.2, sheenRoughness: 0.6, sheenColor: '#fff1e6', vertexColors: true });
+  m.onBeforeCompile = s => {
+    withObj(s);
+    s.fragmentShader = s.fragmentShader
+      .replace('#include <common>', '#include <common>\nvarying vec3 vObj;\nuniform mat3 normalMatrix;\n' + NOISE)
+      .replace('#include <color_fragment>', '#include <color_fragment>\ndiffuseColor.rgb *= 1.0 + 0.02 * (vnoise(vObj * 7.0) - 0.5) + 0.012 * (vnoise(vObj * 55.0) - 0.5);')
+      .replace('#include <roughnessmap_fragment>', '#include <roughnessmap_fragment>\nroughnessFactor = clamp(roughnessFactor + 0.26 * (vnoise(vObj * 4.5 + 9.0) - 0.5) + 0.1 * (vnoise(vObj * 38.0) - 0.5), 0.45, 1.0);')
+      .replace('#include <normal_fragment_maps>', '#include <normal_fragment_maps>\n' + GRAIN);
+  };
+  m.customProgramCacheKey = () => 'clay';
+  return m;
+}
+const suit = clay(LOOK.suit);
+// ---------- rig: root > hips > legs and chest (torso, pack) > arms and head ----------
+// Everything is modelled in standing-pose coordinates: y up from the floor, z toward the viewer, his left at +x.
+// A joint pivots at a point given in those coordinates, and whatever is added to its `.bind` is authored in them too.
+const rig = new THREE.Group();
+scene.add(rig);
+function joint(parent, pivot) {
+  const g = new THREE.Group();
+  g.position.copy(pivot);
+  (parent.bind ?? parent).add(g);
+  g.bind = new THREE.Group();
+  g.bind.position.copy(pivot).negate();
+  g.add(g.bind);
+  return g;
+}
+const HIP_Y = 0.8, WAIST_Y = 0.95, NECK_Y = 1.68;
+const hips = joint(rig, V3(0, HIP_Y, 0));
+const chest = joint(hips, V3(0, WAIST_Y, 0));
+const head = joint(chest, V3(0, NECK_Y, 0));
+
+// ---------- helmet: half his height. A soft cushion, gently squared, broader low down, its crown pressed a little flat ----------
+const HELM = { y: 2.45, rx: 0.89, ry: 0.83, rz: 0.86, p: 2.42 };
+function helmetSolid(x, y, z) {
+  const q = hand(x, y - HELM.y, z, 0.017, 2.1, 1.3), X = q[0], Y = q[1], Z = q[2];
+  const rx = HELM.rx * (1 - 0.06 * Y) * (X > 0 ? 1.012 : 1), ry = HELM.ry * (Y > 0 ? 0.985 : 1.01);
+  const k = Math.pow(Math.pow(Math.abs(X / rx), HELM.p) + Math.pow(Math.abs(Y / ry), HELM.p) + Math.pow(Math.abs(Z / HELM.rz), HELM.p), 1 / HELM.p);
+  return smax((k - 1) * 0.83, 0.2 * X + 0.96 * Y - 0.2 * Z - 0.85, 0.12);   // a thumb's flat on the crown, off to one side
+}
+// The visor fills the front: a rounded oval window. The shell is cut back inside it and the glass sits in the cut,
+// bulging with the helmet. The glowing ring lies in the seam between the two.
+const VISOR = { y: HELM.y - 0.03, a: 0.77, b: 0.655, p: 2.5, inset: 0.035 };
+const visorWindow = (x, y) => (Math.pow(Math.pow(Math.abs(x / VISOR.a), VISOR.p) + Math.pow(Math.abs((y - VISOR.y) / VISOR.b), VISOR.p), 1 / VISOR.p) - 1) * VISOR.b;
+function helmetField(x, y, z) {
+  const d = helmetSolid(x, y, z);
+  return smax(d, Math.min(-visorWindow(x, y), z - 0.2, d + VISOR.inset + 0.05), 0.035);
+}
+const visorField = (x, y, z) => Math.max(helmetSolid(x, y, z) + VISOR.inset, visorWindow(x, y) + 0.005, 0.15 - z);
+
+// ---------- torso: a chest and a fuller belly, one soft lump, with the harness modelled onto it ----------
+function torsoBase(x, y, z) {
+  const q = hand(x, y, z, 0.012, 3.1, 4.2), X = q[0], Y = q[1], Z = q[2];
+  return smin(ellipsoid(X + 0.008, Y - 1.3, Z, 0.5, 0.5, 0.375), ellipsoid(X - 0.008, Y - 0.92, Z - 0.01, 0.52, 0.32, 0.385), 0.18); // the belly sits a little off centre
+}
+const BOX = { y: 1.3, z: 0.37, w: 0.2, h: 0.145, d: 0.09 };
+// 1 on a band of the given half width around a line, fading to 0 across its soft edge
+const band = (dist, half) => 1 - smoothstep(Math.abs(dist), half - 0.03, half + 0.03);
+function torsoField(x, y, z) {
+  const base = torsoBase(x, y, z), ax = Math.abs(x), side = x > 0 ? 1 : -1;
+  // harness: soft bands pressed onto the suit. Two come down over the shoulders to the chest box, two leave it for the waist.
+  const upper = band((0.57 + 0.025 * side) * (ax - 0.13) - 0.82 * (y - 1.43), 0.065) * smoothstep(y, 1.32, 1.4);
+  const lower = band(0.55 * (ax - 0.16) + (0.83 - 0.02 * side) * (y - 1.19), 0.058) * smoothstep(ax, 0.1, 0.17);
+  const d = base - 0.036 * Math.max(upper, lower);
+  const q = hand(x, y, z, 0.006, 8, 6.1);
+  return smin(d, superq(q[0] - 0.005 + 0.03 * (q[1] - BOX.y), q[1] - BOX.y, q[2] - BOX.z, BOX.w, BOX.h, BOX.d, 4), 0.02); // the box hangs a hair crooked
+}
+
+// ---------- backpack: a smooth slab with soft corners, a little broader at the bottom, leaning a touch ----------
+const PACK = { y: 1.24, z: -0.53, w: 0.38, h: 0.56, d: 0.19, r: 0.17 };
+function packSolid(x, y, z) {
+  const q = hand(x - 0.012 * (y - PACK.y), y - PACK.y, z - PACK.z, 0.014, 2.7, 7.7);
+  return roundBox(q[0], q[1], q[2], PACK.w * (1 - 0.05 * q[1] / PACK.h), PACK.h, PACK.d, PACK.r);
+}
+// The exhaust: a flattened pill of a slot where the back rounds into the bottom, facing backward and down.
+// In its own frame u runs along the slot, v across it and n out of it.
+const NOZ = (() => {
+  const t = 0.95, c = Math.cos(t), s = Math.sin(t);
+  return { at: V3(0, PACK.y - PACK.h + PACK.r * (1 - c), PACK.z - PACK.d + PACK.r * (1 - s)), n: V3(0, -c, -s), v: V3(0, -s, c), half: 0.16, r: 0.045 };
+})();
+function packField(x, y, z) {
+  let d = packSolid(x, y, z);
+  const py = y - NOZ.at.y, pz = z - NOZ.at.z, v = py * NOZ.v.y + pz * NOZ.v.z, n = py * NOZ.n.y + pz * NOZ.n.z;
+  const slot = Math.hypot(Math.max(Math.abs(x) - NOZ.half, 0), v) - NOZ.r;
+  d = smin(d, Math.hypot(slot - 0.014, d) - 0.022, 0.03);          // a soft raised lip around the slot
+  return smax(d, -Math.max(slot, -n - 0.08), 0.012);              // the slot itself, cut straight in
+}
+
+// ---------- arms: a shoulder cap, a sleeve, padded rings at the elbow, a cuff and a mitten. Arm space hangs down -y ----------
+const SHOULDER = V3(0.6, 1.5, 0), ARM1 = 0.3, ARM2 = 0.27;
+function upperArmField(x, y, z, seed) {
+  const q = hand(x, y, z, 0.008, 5, seed), X = q[0], Y = q[1], Z = q[2];
+  let d = capsule(X, Y, Z, 0, 0.02, 0, 0, -ARM1, 0, 0.19, 0.165);
+  d = smin(d, ring(X, Y, Z, -ARM1 + 0.1, 0.16, 0.038), 0.02);
+  return smin(d, ring(X, Y, Z, -ARM1 + 0.01, 0.163, 0.04), 0.02);
+}
+function forearmField(x, y, z, seed) {
+  const q = hand(x, y, z, 0.008, 5, seed + 3), X = q[0], Y = q[1], Z = q[2];
+  let d = capsule(X, Y, Z, 0, 0, 0, 0, -ARM2, 0, 0.165, 0.172);
+  d = smin(d, ring(X, Y, Z, -0.08, 0.16, 0.038), 0.02);
+  return smin(d, barrel(X, Y, Z, -ARM2 + 0.01, 0.055, 0.198, 0.04), 0.015);    // cuff
+}
+// mitten, in hand space: the wrist is the origin, the palm faces the body, the thumb points forward.
+// One paddle for all the fingers and one thumb, set off by a clear notch.
+function gloveField(x, y, z, sx, seed) {
+  const q = hand(x, y, z, 0.005, 7, seed + 1), X = q[0], Y = q[1], Z = q[2];
+  const paddle = superq(X, Y + 0.17, Z + 0.01, 0.116, 0.195, 0.156, 2.7);
+  return smin(paddle, capsule(X, Y, Z, -sx * 0.015, -0.1, 0.11, -sx * 0.03, -0.175, 0.245, 0.064, 0.054), 0.03);
+}
+
+// ---------- legs: short and thick. A thigh, then a shin that ends in a padded collar and a chunky boot ----------
+const HIP = V3(0.35, HIP_Y, 0), LEG1 = 0.22, LEG2 = 0.2, ANKLE = HIP_Y - LEG1 - LEG2;
+function thighField(x, y, z, sx) {
+  const q = hand(x, y, z, 0.009, 4.3, sx > 0 ? 1.1 : 6.4);
+  return capsule(q[0], q[1], q[2], 0, 0.03, 0, 0, -LEG1, 0, 0.265, 0.258);
+}
+// knee space. The boot is modelled in foot space: the ankle is its origin, the floor is at -ANKLE, and it turns out a little.
+const TOE_OUT = 0.1, BOOT_X = 0.03;
+function lowerLegField(x, y, z, sx) {
+  const q = hand(x, y, z, 0.009, 4.3, sx > 0 ? 3.3 : 8.1), X = q[0], Y = q[1], Z = q[2];
+  let d = capsule(X, Y, Z, 0, 0.02, 0, 0, -LEG2, 0, 0.255, 0.262);
+  d = smin(d, ring(X, Y, Z, -LEG2 + 0.06, 0.262, 0.048), 0.025);
+  const c = Math.cos(TOE_OUT), s = sx * Math.sin(TOE_OUT), bx = (X - sx * BOOT_X) * c - Z * s, bz = (X - sx * BOOT_X) * s + Z * c, by = Y + LEG2;
+  const toe = sx > 0 ? 1 : 0.965;                                                          // one toe came out a little smaller
+  let boot = superq(bx, by + 0.25, bz - 0.13, 0.335 * toe, 0.31, 0.39, 2.4);              // the toe: a big dome
+  boot = smin(boot, capsule(bx, by, bz, 0, -0.2, -0.04, 0, 0.03, -0.02, 0.29, 0.265), 0.12); // heel and shaft
+  boot = smax(boot, -by - 0.325, 0.01);
+  // sole: a plate a little wider than the boot, with tread cut across its underside
+  const plan = smin(ellipsoid(bx, 0, bz - 0.13, 0.372, 1, 0.427), Math.hypot(bx, bz + 0.04) - 0.332, 0.1);
+  let sole = smax(plan, Math.abs(by + 0.335) - 0.045, 0.03);
+  const groove = Math.abs(bz - 0.02 - Math.round((bz - 0.02) / 0.115) * 0.115) - 0.024;
+  sole = smax(sole, -Math.max(groove, plan + 0.08, by + 0.355), 0.01);
+  return smin(d, Math.min(boot, sole), 0.03);
+}
+
+// ---------- shading: the whole figure standing, roughly, as one field. Each part is shaded by it ----------
+const WRIST = V3(0.696, 0.94, 0.05), PALM = V3(0.72, 0.77, 0.07);
+function figure(x, y, z) {
+  const ax = Math.abs(x);
+  return Math.min(helmetSolid(x, y, z), torsoBase(x, y, z), packSolid(x, y, z), y,
+    capsule(ax, y, z, SHOULDER.x, SHOULDER.y, 0, WRIST.x, WRIST.y, WRIST.z, 0.145), Math.hypot(ax - PALM.x, y - PALM.y, z - PALM.z) - 0.1,
+    capsule(ax, y, z, HIP.x, HIP_Y, 0, HIP.x, ANKLE, 0, 0.23), ellipsoid(ax - HIP.x - BOOT_X, y - 0.15, z - 0.12, 0.3, 0.21, 0.35));
+}
+// a part, sculpted in the space of `group`, where it will live
+function part(group, field, lo, hi, cell) {
+  group.updateWorldMatrix(true, false);
+  const m = group.matrixWorld.elements.slice();
+  const shade = (x, y, z) => Math.min(field(x, y, z), figure(m[0] * x + m[4] * y + m[8] * z + m[12], m[1] * x + m[5] * y + m[9] * z + m[13], m[2] * x + m[6] * y + m[10] * z + m[14]));
+  const mesh = new THREE.Mesh(sculpt(field, lo, hi, cell, shade), suit);
+  group.add(mesh);
+  return mesh;
+}
+// ---------- helmet: matte shell, glossy black glass, and the one thin line of light between them ----------
+part(head.bind, helmetField, [-1.02, 1.56, -1.0], [1.02, 3.4, 1.0], 0.026);
+
+// The glass does not take the scene's lights: it mirrors a small studio of its own that stays with the camera, a broad
+// softbox up and to the left and a fainter one low on the right. So it is glossy from every side, and nothing in it is
+// bright enough to bloom. Only the ring's light, spilling a little way onto the glass, is added.
+// The ring is his face, so its light is more than a colour: uGlow is the colour times its strength; the part of the ring
+// facing uTo, past uCut, is lit and the rest only smoulders (uMirror lights his left and right alike); and uSparks bright
+// spots, uSpark strong, sit around it starting at the angle uSparkAt. The ring and the glass under it share these.
+const ringU = {
+  uGlow: { value: new THREE.Color() }, uThick: { value: 0 },
+  uTo: { value: new THREE.Vector2() }, uCut: { value: -1.3 }, uMirror: { value: 0 },
+  uSpark: { value: 0 }, uSparks: { value: 1 }, uSparkAt: { value: 0 },
+  uWindow: { value: new THREE.Vector4(VISOR.a, VISOR.b, VISOR.p, VISOR.y) },
+};
+const RING = /* glsl */`
+  uniform vec3 uGlow;
+  uniform vec2 uTo;
+  uniform float uCut, uMirror, uSpark, uSparks, uSparkAt;
+  uniform vec4 uWindow;
+  // the ring's light at the point of the outline nearest p
+  vec3 ringLight(vec2 p) {
+    vec2 q = normalize(vec2(p.x / uWindow.x, (p.y - uWindow.w) / uWindow.y) + 1e-5);
+    float lit = smoothstep(uCut - 0.25, uCut + 0.25, dot(uTo, vec2(mix(q.x, abs(q.x), uMirror), q.y)));
+    float spark = pow(0.5 + 0.5 * cos(floor(uSparks + 0.5) * (atan(q.y, q.x) - uSparkAt)), 6.0);
+    return uGlow * (mix(0.06, 1.0, lit) + uSpark * spark);
+  }`;
+const visorMat = new THREE.ShaderMaterial({
+  uniforms: { uGlass: { value: new THREE.Color(LOOK.visor) }, ...ringU },
+  vertexShader: /* glsl */`
+    varying vec3 vObj, vN, vV;
+    void main() {
+      vObj = position;
+      vec4 mv = modelViewMatrix * vec4(position, 1.0);
+      vN = normalMatrix * normal; vV = -mv.xyz;
+      gl_Position = projectionMatrix * mv;
+    }`,
+  fragmentShader: /* glsl */`
+    uniform vec3 uGlass;
+    varying vec3 vObj, vN, vV;
+    ${RING}
+    void main() {
+      vec3 n = normalize(vN), v = normalize(vV), r = reflect(-v, n);
+      float mirror = mix(0.3, 0.9, pow(1.0 - max(dot(n, v), 0.0), 3.0));       // more of a mirror toward its edge
+      float key = smoothstep(0.78, 0.99, dot(r, normalize(vec3(-0.5, 0.62, 0.6))));
+      float fill = smoothstep(0.86, 0.995, dot(r, normalize(vec3(0.55, -0.5, 0.67))));
+      float room = 0.02 + 0.04 * smoothstep(-0.2, 1.0, r.y);
+      float inside = (pow(pow(abs(vObj.x / uWindow.x), uWindow.z) + pow(abs((vObj.y - uWindow.w) / uWindow.y), uWindow.z), 1.0 / uWindow.z) - 1.0) * uWindow.y;
+      // (at a grazing edge the anti-aliasing can ask for a point off the glass, so the distance is kept from going positive)
+      gl_FragColor = vec4(uGlass + mirror * (0.55 * key + 0.12 * fill + room) * vec3(1.0, 0.98, 0.96) + 0.1 * ringLight(vObj.xy) * exp(min(inside, 0.0) / 0.028), 1.0);
+    }`,
+});
+head.bind.add(new THREE.Mesh(sculpt(visorField, [-0.86, 1.7, 0.08], [0.86, 3.24, 1.0], 0.024), visorMat));
+
+// the ring follows the window's outline, lying on the helmet just under its surface
+const ringMat = new THREE.ShaderMaterial({
+  uniforms: ringU,
+  vertexShader: /* glsl */`
+    uniform float uThick;
+    varying vec2 vP;
+    void main() { vP = position.xy; gl_Position = projectionMatrix * modelViewMatrix * vec4(position + normal * uThick, 1.0); }`,
+  fragmentShader: /* glsl */`
+    varying vec2 vP;
+    ${RING}
+    void main() { gl_FragColor = vec4(ringLight(vP), 1.0); }`,
+});
+{
+  const seam = (x, y, z) => helmetSolid(x, y, z) + VISOR.inset * 0.5, pts = [], N = 96, e = 2 / VISOR.p;
+  for (let i = 0; i < N; i++) {
+    const a = (i / N) * Math.PI * 2, c = Math.cos(a), s = Math.sin(a);
+    pts.push(hit(seam, VISOR.a * Math.sign(c) * Math.pow(Math.abs(c), e), VISOR.y + VISOR.b * Math.sign(s) * Math.pow(Math.abs(s), e), 1.6, 0, 0, -1));
+  }
+  head.bind.add(new THREE.Mesh(new THREE.TubeGeometry(new THREE.CatmullRomCurve3(pts, true), N * 3, 0.013, 8, true), ringMat));
+}
+// ---------- torso and backpack ----------
+part(chest.bind, torsoField, [-0.66, 0.52, -0.5], [0.66, 1.9, 0.58], 0.018);
+part(chest.bind, packField, [-0.5, 0.56, -0.84], [0.5, 1.92, -0.2], 0.018);
+
+// the exhaust: a glowing plate at the bottom of the slot, and the warm light it throws. `nozzle` looks out along the exhaust (+z)
+const nozzle = new THREE.Group();
+nozzle.position.copy(NOZ.at);
+nozzle.quaternion.setFromRotationMatrix(new THREE.Matrix4().makeBasis(V3(1, 0, 0), NOZ.v, NOZ.n));
+chest.bind.add(nozzle);
+const slotShape = new THREE.Shape();
+slotShape.absarc(-NOZ.half, 0, 0.053, Math.PI / 2, Math.PI * 1.5, false);
+slotShape.absarc(NOZ.half, 0, 0.053, -Math.PI / 2, Math.PI / 2, false);
+const ember = new THREE.Mesh(new THREE.ShapeGeometry(slotShape, 12), new THREE.MeshBasicMaterial());
+ember.position.z = -0.055;
+const exhaustLight = new THREE.PointLight(LOOK.flame, 0, 3.5, 2);
+exhaustLight.position.z = 0.14;
+nozzle.add(ember, exhaustLight);
+// ---------- limbs: two bones and an end, hanging down -y from a socket; posed by turning the bones ----------
+function limb(parent, socket, L1, L2) {
+  const upper = new THREE.Group(), lower = new THREE.Group(), end = new THREE.Group();
+  upper.position.copy(socket); lower.position.y = -L1; end.position.y = -L2;
+  parent.bind.add(upper); upper.add(lower); lower.add(end);
+  return { upper, lower, end };
+}
+// how the arms hang when he stands: a little out from the body, a little forward, the elbows barely bent
+const REST = { out: 0.17, fwd: -0.05, elbow: -0.16 };
+const arms = [1, -1].map(sx => { // [0] is his left arm
+  const l = limb(chest, V3(sx * SHOULDER.x, SHOULDER.y, 0), ARM1, ARM2), seed = sx > 0 ? 2.1 : 5.6;
+  l.sx = sx;
+  l.upper.rotation.set(REST.fwd, 0, sx * REST.out); l.lower.rotation.x = REST.elbow;
+  part(l.upper, (x, y, z) => upperArmField(x, y, z, seed), [-0.27, -0.44, -0.27], [0.27, 0.26, 0.27], 0.018);
+  part(l.lower, (x, y, z) => forearmField(x, y, z, seed), [-0.28, -0.42, -0.28], [0.28, 0.22, 0.28], 0.018);
+  part(l.end, (x, y, z) => gloveField(x, y, z, sx, seed), [-0.22, -0.42, -0.24], [0.22, 0.08, 0.35], 0.013);
+  return l;
+});
+const legs = [1, -1].map(sx => {
+  const l = limb(hips, V3(sx * HIP.x, HIP_Y, 0), LEG1, LEG2);
+  l.sx = sx;
+  part(l.upper, (x, y, z) => thighField(x, y, z, sx), [-0.32, -0.54, -0.32], [0.32, 0.34, 0.32], 0.024);
+  part(l.lower, (x, y, z) => lowerLegField(x, y, z, sx), [-0.48, -0.62, -0.48], [0.48, 0.32, 0.7], 0.016);
+  return l;
+});
+// ---------- contact shadows: one soft pool under the body, a tighter one under each boot, and the exhaust's glow on the floor ----------
+const blobTex = (() => {
+  const cv = document.createElement('canvas'); cv.width = cv.height = 128;
+  const g = cv.getContext('2d'), grad = g.createRadialGradient(64, 64, 0, 64, 64, 64);
+  grad.addColorStop(0, 'rgba(255,255,255,1)'); grad.addColorStop(0.5, 'rgba(255,255,255,.45)'); grad.addColorStop(1, 'rgba(255,255,255,0)');
+  g.fillStyle = grad; g.fillRect(0, 0, 128, 128);
+  return new THREE.CanvasTexture(cv);
+})();
+function blob(w, d, opacity, color = '#4b3f3c') {
+  const m = new THREE.Mesh(new THREE.PlaneGeometry(w, d), new THREE.MeshBasicMaterial({ map: blobTex, color, transparent: true, opacity, depthWrite: false }));
+  m.rotation.x = -Math.PI / 2; m.position.y = 0.004; m.renderOrder = -1; m.userData.opacity = opacity;
+  scene.add(m);
+  return m;
+}
+const bodyShadow = blob(2.7, 2.3, 0.3), footShadows = [blob(0.95, 1.25, 0.42), blob(0.95, 1.25, 0.42)];
+const floorGlow = blob(2.0, 2.0, 0.34, LOOK.flame);
+
+// ---------- plume: soft puffs that leave the slot hot and bright, fall, spread and thin out into dust ----------
+// Each puff's whole life is worked out from the clock in the shader, so there is nothing to simulate.
+const PUFFS = 260;
+const plumeGeo = new THREE.BufferGeometry();
+plumeGeo.setAttribute('position', new THREE.BufferAttribute(new Float32Array(PUFFS * 3), 3));
+plumeGeo.setAttribute('seed', new THREE.BufferAttribute(Float32Array.from({ length: PUFFS * 4 }, Math.random), 4));
+const plume = new THREE.Points(plumeGeo, new THREE.ShaderMaterial({
+  transparent: true, depthWrite: false,
+  uniforms: {
+    uTime: { value: 0 }, uThrust: { value: 0 }, uScale: { value: 1 }, uDir: { value: V3(0, -1, 0) }, uAcross: { value: V3(1, 0, 0) },
+    uHot: { value: new THREE.Color(LOOK.flame).multiplyScalar(3.2) }, uDust: { value: new THREE.Color(LOOK.dust) },
+  },
+  vertexShader: /* glsl */`
+    attribute vec4 seed;
+    uniform float uTime, uThrust, uScale;
+    uniform vec3 uDir, uAcross;
+    varying float vAlpha, vHeat;
+    void main() {
+      float life = mix(0.55, 0.95, seed.x), age = fract(uTime / life + seed.y);
+      vec3 p = uAcross * (seed.z - 0.5) * 0.32 * (1.0 + 1.6 * age)
+             + uDir * age * mix(1.0, 1.6, seed.w)
+             + cross(uDir, uAcross) * ((seed.x - 0.5) * 0.5 * age + 0.03 * age * sin(uTime * 7.0 + seed.y * 40.0));
+      vec4 mv = viewMatrix * vec4(modelMatrix[3].xyz + p, 1.0);
+      gl_Position = projectionMatrix * mv;
+      gl_PointSize = mix(0.14, 0.62, pow(age, 0.7)) * uScale / -mv.z;
+      vAlpha = uThrust * smoothstep(0.0, 0.05, age) * pow(1.0 - age, 1.3) * 0.3;
+      vHeat = 1.0 - smoothstep(0.0, 0.26, age);
+    }`,
+  fragmentShader: /* glsl */`
+    uniform vec3 uHot, uDust;
+    varying float vAlpha, vHeat;
+    void main() {
+      float a = smoothstep(0.5, 0.05, length(gl_PointCoord - 0.5));
+      gl_FragColor = vec4(mix(uDust, uHot, vHeat), a * a * vAlpha);
+    }`,
+}));
+plume.frustumCulled = false;
+const _size = new THREE.Vector2();
+plume.onBeforeRender = (r, s, cam) => { // a puff's size on screen follows whichever camera is drawing it
+  plume.material.uniforms.uScale.value = (r.getRenderTarget()?.height ?? r.getDrawingBufferSize(_size).y) * cam.projectionMatrix.elements[5] / 2;
+};
+scene.add(plume);
+// ---------- emotions: a pose (numbers he settles into) + a motion (what he keeps doing) ----------
+// He has no face, so feeling shows in the visor ring, in the body and in the exhaust.
+const glow = hex => { const c = new THREE.Color(hex); return { r: c.r, g: c.g, b: c.b }; };
+const NEUTRAL = {
+  ...glow(LOOK.glow), level: 1, thick: 0,                                   // ring: colour, strength, how thick it burns
+  toX: 0, toY: 0, cut: -1.3, mirror: 0, spark: 0, sparks: 1,                // which side of it is lit, how far round, and its sparks
+  lean: 0, pitch: 0, turn: 0, squash: 0,                                    // body
+  headPitch: 0, headTilt: 0, headTurn: 0,
+  rFwd: REST.fwd, rTurn: 0, rOut: REST.out, rElbow: REST.elbow,             // his right arm. Negative fwd swings it forward,
+  lFwd: REST.fwd, lTurn: 0, lOut: REST.out, lElbow: REST.elbow,             // negative turn brings it in, negative elbow bends it
+};
+const POSES = {
+  // a smile: the lower arc lit. One hand up, waving
+  happy:       { ...glow(LOOK.mood.happy), level: 1.25, thick: 0.004, toY: -1, cut: 0.05, headPitch: -0.05, headTilt: 0.07, rFwd: -0.5, rOut: 2.25, rElbow: -0.6 },
+  // three sparks chase round a dark ring; both arms thrown up
+  euphoric:    { ...glow(LOOK.mood.euphoric), level: 1.2, thick: 0.008, cut: 1, spark: 2.4, sparks: 3, pitch: -0.05, headPitch: -0.12, rFwd: -0.2, rOut: 2.2, rElbow: -0.3, lFwd: -0.2, lOut: 2.2, lElbow: -0.3 },
+  // the ring swells and goes white; he rears back, arms flung wide
+  surprised:   { ...glow(LOOK.mood.surprised), level: 1.5, thick: 0.013, pitch: -0.09, squash: -0.035, headPitch: -0.08, rFwd: -0.5, rOut: 1.2, rElbow: -1.0, lFwd: -0.5, lOut: 1.2, lElbow: -1.0 },
+  // one spark wanders a dark ring, looking; he leans in with a hand to his chin
+  curious:     { ...glow(LOOK.mood.curious), cut: 1, spark: 1.5, lean: 0.06, turn: 0.18, pitch: 0.04, headPitch: 0.04, headTilt: 0.24, headTurn: 0.1, rFwd: -1.0, rTurn: -0.5, rOut: 0.3, rElbow: -1.9 },
+  // a heavy lid: only the bottom of the ring still lit, and dim
+  sleepy:      { ...glow(LOOK.mood.sleepy), level: 0.5, thick: -0.004, toY: -1, cut: -0.25, pitch: 0.07, squash: 0.03, lean: -0.04, headPitch: 0.18, headTilt: -0.14, rOut: 0.1, rElbow: -0.05, lOut: 0.1, lElbow: -0.05 },
+  // a frown: the upper arc lit, and a tear of light running down one side
+  sad:         { ...glow(LOOK.mood.sad), level: 0.65, thick: -0.002, toY: 1, cut: 0.1, pitch: 0.1, squash: 0.04, headPitch: 0.28, rFwd: -0.14, rOut: 0.08, rElbow: -0.1, lFwd: -0.14, lOut: 0.08, lElbow: -0.1 },
+  // two pink cheeks; he looks away, wringing his hands in front of him
+  embarrassed: { ...glow(LOOK.mood.embarrassed), level: 1.2, toX: 0.9, toY: -0.45, cut: 0.65, mirror: 1, turn: 0.12, squash: 0.02, headPitch: 0.14, headTilt: 0.08, headTurn: 0.3, rFwd: -0.35, rTurn: -0.75, rElbow: -1.25, lFwd: -0.35, lTurn: -0.75, lElbow: -1.25 },
+  // red and throbbing (kept low, so it stays red); he leans in with his fists out, stamps, and the exhaust spits
+  angry:       { ...glow(LOOK.mood.angry), level: 0.5, thick: 0.008, pitch: 0.12, headPitch: 0.06, rFwd: 0.3, rOut: 0.75, rElbow: -1.3, lFwd: 0.3, lOut: 0.75, lElbow: -1.3 },
+};
+
+// t = clock time, e = seconds since this emotion started. `at` is the angle the sparks start from; `tap` lifts his right boot
+const MOTION0 = {
+  hop: 0, lean: 0, pitch: 0, turn: 0, squash: 0, headPitch: 0, headTilt: 0, headTurn: 0, tap: 0, jet: 0,
+  rFwd: 0, rTurn: 0, rOut: 0, rElbow: 0, lFwd: 0, lTurn: 0, lOut: 0, lElbow: 0,
+  level: 0, thick: 0, cut: 0, spark: 0, at: 0,
+};
+const MOTIONS = {
+  happy:       (t, a) => { a.lean = 0.04 * Math.sin(t * 2.5); a.headTilt = 0.08 * Math.sin(t * 2.5); a.squash = 0.02 * Math.sin(t * 5); a.rOut = 0.22 * Math.sin(t * 9); a.level = 0.12 * Math.sin(t * 5); },
+  euphoric:    (t, a) => { const s = Math.abs(Math.sin(t * 6)); a.hop = 0.3 * s; a.squash = 0.09 * (1 - s) ** 6; a.jet = 0.8 * Math.max(0, Math.sin(t * 12)); a.rOut = 0.08 * Math.sin(t * 12); a.lOut = 0.08 * Math.sin(t * 12 + 1.2); a.headTilt = 0.06 * Math.sin(t * 6); a.at = t * 5; },
+  surprised:   (t, a, e) => { a.hop = e < 0.4 ? 0.24 * Math.sin((Math.PI * e) / 0.4) : 0; a.lean = e < 1 ? 0.012 * Math.sin(e * 40) * (1 - e) : 0; a.level = 1.2 * Math.exp(-e * 4); a.thick = 0.008 * Math.exp(-e * 4); },
+  curious:     (t, a) => { a.lean = 0.04 * Math.sin(t * 0.85); a.headTilt = 0.06 * Math.sin(t * 0.85 + 0.6); a.headPitch = 0.02 * Math.sin(t * 1.7); a.at = 1.1 * t + 1.2 * Math.sin(t * 0.9); },
+  sleepy:      (t, a) => { const n = (t * 0.3) % 1; a.headPitch = 0.2 * n * n; a.cut = 0.75 * n * n; a.level = -0.2 * n * n; a.lean = 0.02 * Math.sin(t * 0.6); a.squash = 0.016 * Math.sin(t * 1.2); },
+  sad:         (t, a) => { const sniff = Math.max(0, Math.sin(t * 1.6)) ** 12, d = (t * 0.36) % 1; a.squash = 0.014 * Math.sin(t * 0.9); a.headTurn = 0.05 * Math.sin(t * 0.7); a.headPitch = -0.05 * sniff; a.at = lerp(0.35, -1.25, d * d); a.spark = 1.8 * smoothstep(d, 0, 0.1) * (1 - d); },
+  embarrassed: (t, a) => { a.lean = 0.04 * Math.sin(t * 2); a.turn = 0.06 * Math.sin(t * 2); a.headTurn = 0.05 * Math.sin(t * 2 + 0.5); a.rElbow = 0.07 * Math.sin(t * 5); a.lElbow = -0.07 * Math.sin(t * 5); a.level = 0.15 * Math.sin(t * 3); },
+  angry:       (t, a) => { const stamp = Math.max(0, -Math.sin(t * 6.5)); a.lean = 0.016 * Math.sin(t * 42); a.turn = 0.014 * Math.sin(t * 37); a.tap = stamp; a.jet = 0.7 * Math.max(0, Math.sin(t * 6.5)) ** 4; a.rElbow = 0.06 * Math.sin(t * 13); a.lElbow = 0.06 * Math.sin(t * 13 + 1); a.level = 0.12 * Math.sin(t * 13); },
+};
+
+// ---------- interaction: eight emotions, two poses, and a head that follows the pointer ----------
+const clock = new THREE.Clock();
+const buttons = [...document.getElementById('ui').querySelectorAll('.spot')];
+let current = null, enteredAt = 0, holdTimer = 0;
+
+function setEmotion(name) {
+  if (name !== current) enteredAt = clock.elapsedTime;
+  current = name;
+  for (const b of buttons) b.setAttribute('aria-pressed', String(b.dataset.emo === name));
+}
+// Tap / keyboard: show it for a few seconds; doing it again dismisses it.
+function activate(name) {
+  clearTimeout(holdTimer);
+  if (current === name) return setEmotion(null);
+  setEmotion(name);
+  holdTimer = setTimeout(() => setEmotion(null), 4500);
+}
+let lastPointerAt = -1e9; // a click or focus right after real pointer input is that same gesture
+const fromPointer = () => performance.now() - lastPointerAt < 800;
+for (const b of buttons) {
+  const name = b.dataset.emo;
+  // Rollover is for a real mouse only.
+  b.addEventListener('pointerenter', e => { if (e.pointerType === 'mouse') { clearTimeout(holdTimer); setEmotion(name); } });
+  b.addEventListener('pointerleave', e => { if (e.pointerType === 'mouse') setEmotion(null); });
+  // Touch acts on pointerup, never on click: a tap's click can report pointerType "mouse"
+  // (or none), so click can't tell a tap from a mouse press that the rollover already handled.
+  b.addEventListener('pointerup', e => {
+    lastPointerAt = performance.now();
+    if (e.pointerType !== 'mouse') activate(name);
+  });
+  // Keyboard and assistive tech arrive as a click with no pointer gesture before it.
+  b.addEventListener('click', () => { if (!fromPointer()) activate(name); });
+  b.addEventListener('focus', () => { if (b.matches(':focus-visible') && !fromPointer()) setEmotion(name); });
+  b.addEventListener('blur', () => { if (current === name && !fromPointer()) setEmotion(null); });
+}
+
+// stand / float
+const standBtn = document.getElementById('stand'), floatBtn = document.getElementById('float');
+const fly = { on: false, lift: 0, v: 0, thrust: 0 }; // lift springs 0..1 as he rises; thrust is how hard the exhaust burns
+function setFloating(on) {
+  fly.on = on;
+  standBtn.setAttribute('aria-pressed', String(!on)); floatBtn.setAttribute('aria-pressed', String(on));
+}
+standBtn.addEventListener('click', () => setFloating(false));
+floatBtn.addEventListener('click', () => setFloating(true));
+// for whoever embeds him
+window.avatar = {
+  setEmotion(name) { clearTimeout(holdTimer); setEmotion(name in POSES ? name : null); },
+  setMotion(name) { setFloating(name === 'float'); },
+};
+let pointerX = 0, pointerY = 0;
+addEventListener('pointermove', e => { if (e.pointerType === 'mouse') { pointerX = (e.clientX / innerWidth) * 2 - 1; pointerY = (e.clientY / innerHeight) * 2 - 1; } });
+
+// ---------- adaptive quality: fewer pixels when frames get slow ----------
+const LEVELS = [Math.min(devicePixelRatio, 1.5), Math.min(devicePixelRatio, 1.2), 1, 0.75, 0.6];
+const quality = { level: 0, seconds: 0, frames: 0, lastFps: 0, misses: 0, locked: false };
+function applyLevel(level) { quality.level = level; pixelRatio = LEVELS[level]; fit(); }
+function trackFrameRate(rawDt) {
+  if (quality.locked) return;
+  quality.seconds += rawDt; quality.frames++;
+  if (quality.seconds < 1.2) return;
+  const fps = quality.frames / quality.seconds;
+  quality.seconds = quality.frames = 0;
+  if (fps >= 26) return;
+  // If shedding quality doesn't help, the browser is throttling us and the GPU isn't the
+  // limit (background tab, embedded preview), so go back to full quality and stop adapting.
+  if (quality.level > 0 && fps < quality.lastFps * 1.2) {
+    if (++quality.misses >= 2) { quality.locked = true; applyLevel(0); return; }
+  } else quality.misses = 0;
+  quality.lastFps = fps;
+  if (quality.level < LEVELS.length - 1) applyLevel(quality.level + 1);
+}
+document.addEventListener('visibilitychange', () => { clock.getDelta(); quality.seconds = quality.frames = 0; });
+// ---------- animation ----------
+const ease = u => u * u * (3 - 2 * u);
+const FLOAT_Y = 0.85, CAM_LIFT = 0.5; // how high he hovers, and how far the camera rises with him
+const cur = { ...NEUTRAL };
+const motion = { ...MOTION0 }, smooth = { ...MOTION0 };
+const look = { x: 0, y: 0 };
+let own = 0; // eases to 1 while an emotion has him: its arms take over from the wings
+const _n = V3(), _a = V3(), _dir = V3(), _q = new THREE.Quaternion();
+const emberColor = new THREE.Color(LOOK.flame);
+let frames = 0;
+
+function tick() {
+  const rawDt = clock.getDelta(), dt = Math.min(rawDt, 0.1), t = clock.elapsedTime;
+  trackFrameRate(rawDt);
+
+  // a soft spring carries him up and back down: it overshoots a little, so he bobs at the top and sinks into his landing
+  fly.v += (36 * ((fly.on ? 1 : 0) - fly.lift) - 8.5 * fly.v) * dt;
+  fly.lift += fly.v * dt;
+  const f = ease(clamp(fly.lift, 0, 1)), still = 1 - f, land = Math.max(0, -fly.lift);
+  fly.thrust += ((fly.on ? 1 : 0) - fly.thrust) * (1 - Math.exp(-dt * (fly.on ? 10 : 3.5)));
+  const flicker = 0.9 + 0.1 * Math.sin(t * 31) * Math.sin(t * 17.3);
+
+  // settle into the pose, and run the emotion's ongoing motion
+  const pose = current ? POSES[current] : NEUTRAL;
+  const k = 1 - Math.exp(-dt * 9), km = 1 - Math.exp(-dt * 22);
+  for (const key of Object.keys(cur)) cur[key] += ((pose[key] ?? NEUTRAL[key]) - cur[key]) * k;
+  own += ((current ? 1 : 0) - own) * k;
+  for (const key of Object.keys(motion)) motion[key] = 0;
+  if (current) MOTIONS[current](t, motion, t - enteredAt);
+  for (const key of Object.keys(motion)) smooth[key] += (motion[key] * CALM - smooth[key]) * km;
+
+  // the ring wears the feeling
+  ringU.uGlow.value.setRGB(cur.r, cur.g, cur.b).multiplyScalar(LOOK.ring * Math.max(0, cur.level + smooth.level));
+  ringU.uThick.value = cur.thick + smooth.thick;
+  ringU.uTo.value.set(cur.toX, cur.toY);
+  ringU.uCut.value = cur.cut + smooth.cut;
+  ringU.uMirror.value = cur.mirror;
+  ringU.uSpark.value = cur.spark + smooth.spark;
+  ringU.uSparks.value = cur.sparks;
+  if (current) ringU.uSparkAt.value = motion.at; // (an angle, so it is not smoothed; it stays put while the sparks fade)
+
+  const breathe = Math.sin(t * (current === 'sleepy' ? 1.2 : 1.9)), drift = Math.sin(t * 1.7), sway = Math.sin(t * 0.8) * CALM;
+  look.x += (pointerX - look.x) * Math.min(dt * 4, 1); look.y += (pointerY - look.y) * Math.min(dt * 4, 1);
+
+  // the whole figure: rises, hovers on a slow bob, and leans into the thrust
+  rig.position.y = Math.max(0, FLOAT_Y * fly.lift + f * CALM * (0.07 * drift + 0.03 * Math.sin(t * 2.9 + 1))) + smooth.hop;
+  rig.rotation.y += (pointerX * 0.28 - rig.rotation.y + f * 0.1 * Math.sin(t * 0.5) * CALM) * Math.min(dt * 3, 1);
+  hips.rotation.set(f * (0.4 + 0.05 * Math.sin(t * 1.1) * CALM), 0, f * 0.06 * sway);
+  const squash = cur.squash + smooth.squash;
+  chest.rotation.set(-0.08 * f + 0.25 * land + cur.pitch + smooth.pitch, cur.turn + smooth.turn, still * 0.012 * sway + cur.lean + smooth.lean);
+  chest.scale.set(1 + 0.004 * breathe + 0.5 * land + 0.5 * squash, 1 + 0.008 * breathe * CALM - 0.9 * land - 0.7 * squash, 1 + 0.006 * breathe + 0.5 * land + 0.5 * squash);
+
+  // head: follows the pointer, wanders a little on its own, and stays up while the body leans
+  const wander = CALM * (0.4 + 0.6 * still) * (1 - 0.7 * own);
+  head.rotation.set(
+    -0.14 * f + 0.09 * look.y + wander * 0.03 * Math.sin(t * 0.53 + 1) + cur.headPitch + smooth.headPitch,
+    0.24 * look.x + wander * 0.08 * Math.sin(t * 0.37 + 2) + cur.headTurn + smooth.headTurn,
+    wander * 0.025 * Math.sin(t * 0.61) - 0.5 * f * 0.06 * sway + cur.headTilt + smooth.headTilt);
+
+  // arms: hanging and swaying when he stands, spread like wings when he floats, unless an emotion has them
+  const wings = f * (1 - own);
+  for (const a of arms) {
+    const beat = Math.sin(t * 1.7 + a.sx) * CALM, s = a.sx > 0 ? 'l' : 'r';
+    a.upper.rotation.set(
+      lerp(cur[s + 'Fwd'] + smooth[s + 'Fwd'] + 0.025 * Math.sin(t * 0.9 + a.sx) * CALM, -0.12 + 0.05 * beat, wings),
+      a.sx * lerp(cur[s + 'Turn'] + smooth[s + 'Turn'], 0.42, wings),
+      a.sx * lerp(cur[s + 'Out'] + smooth[s + 'Out'] + 0.012 * breathe * CALM, 1.22 + 0.07 * beat, wings));
+    a.lower.rotation.x = lerp(cur[s + 'Elbow'] + smooth[s + 'Elbow'], -0.1, wings);
+    a.end.rotation.z = a.sx * 0.12 * wings;
+  }
+  // legs: planted when he stands (a tap lifts the right boot); floating, one tucks forward and the other kicks back, both paddling slowly
+  for (const l of legs) {
+    const left = l.sx > 0, kick = Math.sin(t * 1.3 + (left ? 0 : 2)) * CALM, tap = left ? 0 : smooth.tap;
+    l.upper.rotation.set(f * ((left ? -0.2 : -0.9) + 0.1 * kick) - 1.1 * tap, 0, l.sx * (left ? 0.3 : 0.12) * f);
+    l.lower.rotation.x = f * ((left ? 1.0 : 0.55) + 0.14 * kick) + 1.2 * tap;
+  }
+  rig.updateMatrixWorld(true);
+
+  // exhaust: the slot always glows; thrust (or a burst of feeling) makes it flare, lights him from below and feeds the plume
+  const thrust = Math.min(1, fly.thrust + smooth.jet), burn = thrust * flicker;
+  ember.material.color.copy(emberColor).multiplyScalar(lerp(LOOK.nozzle[0], LOOK.nozzle[1], burn));
+  exhaustLight.intensity = lerp(LOOK.exhaustLight[0], LOOK.exhaustLight[1], burn);
+  nozzle.getWorldPosition(plume.position);
+  nozzle.getWorldQuaternion(_q);
+  _n.set(0, 0, 1).applyQuaternion(_q);
+  const u = plume.material.uniforms;
+  u.uTime.value = t; u.uThrust.value = thrust;
+  u.uDir.value.set(0, -1, 0).addScaledVector(_n, 0.35).normalize(); // mostly straight down, whichever way he leans
+  u.uAcross.value.set(1, 0, 0).applyQuaternion(_q);
+
+  // shadows: tight when he stands, wide and faint when he hovers, with the exhaust's glow on the floor under it
+  const air = clamp(rig.position.y / FLOAT_Y, 0, 1);
+  bodyShadow.scale.setScalar(1 - air * 0.25);
+  bodyShadow.material.opacity = bodyShadow.userData.opacity * (1 - air * 0.55);
+  legs.forEach((l, i) => {
+    const s = footShadows[i];
+    l.end.getWorldPosition(_a);
+    s.position.set(_a.x, 0.005, _a.z + 0.1); s.rotation.z = rig.rotation.y;
+    s.material.opacity = s.userData.opacity * clamp(1 - (_a.y - ANKLE) / 0.3, 0, 1);
+  });
+  _dir.copy(u.uDir.value);
+  floorGlow.position.set(plume.position.x + _dir.x * plume.position.y / -_dir.y, 0.006, plume.position.z + _dir.z * plume.position.y / -_dir.y);
+  floorGlow.material.opacity = floorGlow.userData.opacity * burn * air;
+
+  // the camera rises part of the way with him
+  const dy = LOOK_Y + CAM_LIFT * f - controls.target.y;
+  controls.target.y += dy; camera.position.y += dy;
+  controls.update();
+  lamps.rotation.y = controls.getAzimuthalAngle();
+  if (scene.background !== backdrop) setBackdrop(scene.background);
+  composer.render();
+  if (++frames === 3) document.getElementById('poster')?.classList.add('gone');
+}
+renderer.setAnimationLoop(tick);
+</script>
+</body>
+</html>

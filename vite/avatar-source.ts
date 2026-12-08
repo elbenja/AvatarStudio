@@ -17,6 +17,7 @@ export const CHARACTER_SOURCES = {
   robot: 'baseball-robot-avatar.html',
   cat: 'liberty-cat-avatar.html',
   pig: 'chanchito-avatar-white.html',
+  astronaut: 'baby-astronaut-avatar.html',
 } as const;
 
 export type CharacterId = keyof typeof CHARACTER_SOURCES;
@@ -60,7 +61,7 @@ const RULES: Rule[] = [
   { what: 'debug handle', find: /window\.avatar = /g, replace: 'host.avatar = ', optional: true },
   {
     what: 'background colour from the palette',
-    find: /(const C = \{[\s\S]*?)\bbg: '#[0-9a-fA-F]{3,8}'/,
+    find: /(const (?:C|LOOK) = \{[\s\S]*?)\bbg: '#[0-9a-fA-F]{3,8}'/,
     replace: '$1bg: host.bg',
   },
 ];
@@ -68,12 +69,15 @@ const RULES: Rule[] = [
 /** Globals the wrapped module may still touch once the rules have run. */
 const ALLOWED_GLOBALS = /\bdocument\.(createElement|hidden)\b/;
 
+/** The page function that starts and stops the second move, and the move it names. */
+const MODES = { setSkating: 'skate', setWalking: 'walk', setFloating: 'float' } as const;
+
 export interface AvatarMeta {
   /** World units the character needs vertically, and the minimum width, from the page's framing script. */
   tall: number;
   wide: number;
-  /** The second move: a skate for the hockey bear, a walk for everyone else. */
-  mode: 'skate' | 'walk';
+  /** The second move: a skate for the hockey bear, a float for the astronaut, a walk for everyone else. */
+  mode: (typeof MODES)[keyof typeof MODES];
 }
 
 function fail(name: string, message: string): never {
@@ -106,8 +110,9 @@ export function readFraming(html: string, name: string): { tall: number; wide: n
 }
 
 function extractMeta(html: string, body: string, name: string): { meta: AvatarMeta; modeFn: string } {
-  const modeFn = /function (setSkating|setWalking)\(/.exec(body)?.[1] ?? fail(name, 'no setSkating() or setWalking()');
-  return { meta: { ...readFraming(html, name), mode: modeFn === 'setSkating' ? 'skate' : 'walk' }, modeFn };
+  const fns = Object.keys(MODES) as Array<keyof typeof MODES>;
+  const modeFn = fns.find((fn) => body.includes(`function ${fn}(`)) ?? fail(name, `no ${fns.join('(), ')}()`);
+  return { meta: { ...readFraming(html, name), mode: MODES[modeFn] }, modeFn };
 }
 
 /** Pure transform from a character page to an ES module exporting `meta`, `ui` and `boot(host)`. */

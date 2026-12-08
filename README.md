@@ -48,9 +48,10 @@ This repo is the studio itself, and the demo of the work. Meet the crew:
 | **Nova** | Toronto baseball robot: matte vinyl, LED face under the cap | Idle / Walk |
 | **Liberty** | A cat in a varsity jacket, with a tail with opinions | Idle / Walk |
 | **Chanchito** | The original. A fuzzy pig hood and zero chill when you tap him | Idle / Walk |
+| **Astro** | A baby astronaut in matte white clay. No face: he feels through the light around his visor | Stand / Float |
 
 Pick one, give it one of 8 emotions (Happy, Euphoric, Surprised, Curious, Sleepy, Sad, Embarrassed, Angry),
-make it walk or skate, tune speed, bounce and turn, then take it home as a transparent PNG or a single HTML
+make it walk, skate or float, tune speed, bounce and turn, then take it home as a transparent PNG or a single HTML
 file. Drag to spin, tap to hop.
 
 Want one for your brand? Hit **Get yours** in the studio. It opens a two-step brief beside a live character,
@@ -114,8 +115,8 @@ that page is still what people download. Rather than fork the 3D code into the a
 reads each page at build time, lifts out its module, and swaps the handful of places where it touches the
 window (size, resize, render loop, clock, background) for a host the studio controls. That is how the speed,
 bounce, turn and pause controls work without touching the character code. Every swap is checked: if a page
-drifts from the expected shape, the build fails and names the anchor that broke, and `npm test` checks all
-four pages.
+drifts from the expected shape, the build fails and names the anchor that broke, and `npm test` checks every
+page.
 
 **Only the character on stage costs anything.** Each character is its own lazily loaded chunk of 13–17 KB
 gzipped, plus a shared Three.js chunk. A character is sculpted the first time it is picked and keeps its

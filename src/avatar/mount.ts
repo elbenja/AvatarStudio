@@ -10,6 +10,7 @@ const loaders: Record<CharacterId, () => Promise<AvatarModule>> = {
   robot: () => import('virtual:avatar/robot'),
   cat: () => import('virtual:avatar/cat'),
   pig: () => import('virtual:avatar/pig'),
+  astronaut: () => import('virtual:avatar/astronaut'),
 };
 
 /** The pages' own body turn toward the pointer at either edge, in radians. */
