@@ -2,7 +2,7 @@
 // AvatarModule in ./types.ts is the shape the studio relies on.
 declare module 'virtual:avatar/framing' {
   /** Each character's framing, read from its page at build time. Tiny, so it ships with the app. */
-  const framing: Record<'bear' | 'robot' | 'cat' | 'pig' | 'astronaut', { tall: number; wide: number }>;
+  const framing: Record<import('./types').CharacterId, { tall: number; wide: number }>;
   export default framing;
 }
 

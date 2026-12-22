@@ -1,9 +1,24 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { describe, expect, it } from 'vitest';
+import { CHARACTERS } from '../../src/avatar/characters';
 import { CHARACTER_SOURCES, readFraming, transformAvatarSource } from '../avatar-source';
 
 const HTML_DIR = path.resolve(__dirname, '../../html');
+
+it('gives each character a unique id, download slug and standalone page', () => {
+  expect(new Set(CHARACTERS.map((c) => c.id)).size).toBe(CHARACTERS.length);
+  expect(new Set(CHARACTERS.map((c) => c.slug)).size).toBe(CHARACTERS.length);
+  expect(new Set(Object.values(CHARACTER_SOURCES)).size).toBe(CHARACTERS.length);
+});
+
+it.each(CHARACTERS)('resolves the picker, poster and downloads for $name', (character) => {
+  for (const url of [character.tile, character.poster, character.png]) {
+    const file = path.join(__dirname, '../../public', url.slice(import.meta.env.BASE_URL.length));
+    expect(fs.existsSync(file), file).toBe(true);
+  }
+  expect(character.html).toBe(`${import.meta.env.BASE_URL}characters/source/${character.id}.html`);
+});
 
 // Guards the wiring: if a character page changes shape, this names the file and the anchor that broke.
 describe.each(Object.entries(CHARACTER_SOURCES))('%s (%s)', (_id, file) => {

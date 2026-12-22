@@ -1,12 +1,13 @@
 import type * as THREE from 'three';
 import type { OrbitControls } from 'three/addons/controls/OrbitControls.js';
+import type { CharacterId } from './catalog';
 
-export type CharacterId = 'bear' | 'robot' | 'cat' | 'pig' | 'astronaut';
+export type { CharacterId };
 
 /** -1 is neutral; 0–7 index into EMOTIONS. */
 export type Mood = number;
 
-/** What the character is doing: standing, its own move (a walk, a skate or a float), or its dance. */
+/** Each character supplies its own move and label. */
 export type Motion = 'idle' | 'move' | 'dance';
 
 /** What a character module hands back once it has booted. */

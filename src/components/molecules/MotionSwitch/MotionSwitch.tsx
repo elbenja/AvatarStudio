@@ -1,3 +1,4 @@
+import type { Character } from '../../../avatar/characters';
 import type { Motion } from '../../../avatar/types';
 import { Button } from '../../atoms/Button/Button';
 import type { Glyph } from '../../atoms/Icon/Icon';
@@ -6,8 +7,8 @@ import './MotionSwitch.css';
 
 export interface MotionSwitchProps {
   motion: Motion;
-  /** "Skate" for the hockey bear, "Float" for the astronaut, "Walk" for the rest. */
-  moveLabel: string;
+  /** The selected character's move, such as Pipo's "Trot". */
+  moveLabel: Character['moveLabel'];
   onChange: (motion: Motion) => void;
   /** Side by side on a phone sheet; stacked in the sidebar. */
   row?: boolean;

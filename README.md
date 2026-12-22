@@ -49,9 +49,10 @@ This repo is the studio itself, and the demo of the work. Meet the crew:
 | **Liberty** | A cat in a varsity jacket, with a tail with opinions | Idle / Walk / Dance |
 | **Chanchito** | The original. A fuzzy pig hood and zero chill when you tap him | Idle / Walk / Dance |
 | **Astro** | A baby astronaut in matte white clay. No face: he feels through the light around his visor | Stand / Float / Dance |
+| **Pipo** | A caramel goldendoodle with floppy ears and a wagging tail, half as tall as Liberty | Idle / Trot / Dance |
 
 Pick one, give it one of 8 emotions (Happy, Euphoric, Surprised, Curious, Sleepy, Sad, Embarrassed, Angry),
-make it walk, skate, float or dance, tune speed, bounce and turn, then take it home as a transparent PNG or a single HTML
+make it walk, trot, skate, float or dance, tune speed, bounce and turn, then take it home as a transparent PNG or a single HTML
 file. Drag to spin, tap to hop.
 
 Want one for your brand? Hit **Get yours** in the studio. It opens a two-step brief beside a live character,
@@ -84,10 +85,13 @@ URL (setup steps are at the top of the script); without it the form says it coul
 
 ## How it is put together
 
+See [AGENTS.md](AGENTS.md) for component boundaries, typed variants and the steps for adding an avatar.
+
 ```
 html/                    The characters. Each is a standalone page and the single source of truth.
 vite/avatar-source.ts    Turns each page into a mountable module at build time.
-src/avatar/              Runtime: mount a character into any element; the character catalog.
+src/avatar/catalog.ts    Character metadata and source pages shared by the studio and Vite.
+src/avatar/              Character assets, lazy loading and mounting.
 src/styles/tokens.css    Design tokens: colour, radius, elevation, motion, type, touch size.
 src/components/
   atoms/                 Icon, Button, IconButton, Badge, Slider, CharacterTile, EmotionKey, Section,

@@ -10,17 +10,12 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import type { Plugin } from 'vite';
+import { CATALOG } from '../src/avatar/catalog';
+
+export type { CharacterId } from '../src/avatar/catalog';
 
 /** Character id → its standalone page in /html. */
-export const CHARACTER_SOURCES = {
-  bear: 'hockey-bear-plush-avatar.html',
-  robot: 'baseball-robot-avatar.html',
-  cat: 'liberty-cat-avatar.html',
-  pig: 'chanchito-avatar-white.html',
-  astronaut: 'baby-astronaut-avatar.html',
-} as const;
-
-export type CharacterId = keyof typeof CHARACTER_SOURCES;
+export const CHARACTER_SOURCES = Object.fromEntries(CATALOG.map(({ id, source }) => [id, source]));
 
 const PREFIX = 'virtual:avatar/';
 const RESOLVED = '\0' + PREFIX;
@@ -76,7 +71,7 @@ export interface AvatarMeta {
   /** World units the character needs vertically, and the minimum width, from the page's framing script. */
   tall: number;
   wide: number;
-  /** The second move: a skate for the hockey bear, a float for the astronaut, a walk for everyone else. */
+  /** Pipo's trot uses the same setWalking hook as the walking characters. */
   mode: (typeof MODES)[keyof typeof MODES];
 }
 
@@ -159,7 +154,7 @@ export function transformAvatarSource(html: string, name: string): string {
 
 export function avatarSource(options: { dir: string }): Plugin {
   const fileOf = (id: string) => {
-    const file = CHARACTER_SOURCES[id as CharacterId];
+    const file = CHARACTER_SOURCES[id];
     return file ? path.join(options.dir, file) : null;
   };
 
