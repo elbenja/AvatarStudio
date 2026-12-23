@@ -2,7 +2,7 @@ import { useEffect, useRef } from 'react';
 import { Studio } from './pages/Studio';
 import { GetYoursPage } from './pages/GetYours';
 import { trackPage } from './analytics';
-import { GET_YOURS_PATH, usePath } from './router';
+import { characterFromPath, GET_YOURS_PATH, usePath } from './router';
 
 /** Both pages, index.html and get-yours.html, start here: the path picks which one shows. */
 export function App() {
@@ -16,5 +16,5 @@ export function App() {
     counted.current = path;
     trackPage();
   }, [path, getYours]);
-  return getYours ? <GetYoursPage /> : <Studio />;
+  return getYours ? <GetYoursPage /> : <Studio linkedCharacter={characterFromPath(path)} />;
 }

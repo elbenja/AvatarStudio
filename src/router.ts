@@ -1,4 +1,5 @@
 import { useSyncExternalStore } from 'react';
+import { CHARACTERS, type Character } from './avatar/characters';
 import { GET_YOURS_URL } from './config';
 
 /**
@@ -16,6 +17,12 @@ const pathOf = (href: string) => {
 export const GET_YOURS_PATH = pathOf(GET_YOURS_URL);
 const PATHS = [pathOf(STUDIO_URL), GET_YOURS_PATH];
 
+export const characterUrl = (slug: Character['slug']) => `${STUDIO_URL}${slug}`;
+export function characterFromPath(path: string) {
+  const pathname = path.replace(/\/$/, '');
+  return CHARACTERS.find(({ slug }) => characterUrl(slug) === pathname);
+}
+
 const listeners = new Set<() => void>();
 const subscribe = (notify: () => void) => {
   listeners.add(notify);
@@ -29,15 +36,20 @@ const subscribe = (notify: () => void) => {
 /** The current path; re-renders when a link or the back button changes the page. */
 export const usePath = () => useSyncExternalStore(subscribe, () => location.pathname);
 
+export function navigate(href: string) {
+  if (pathOf(href) === location.pathname) return;
+  history.pushState(null, '', href);
+  listeners.forEach((notify) => notify());
+}
+
 /** From here on, plain clicks on links between the app's pages change the page without loading a new document. */
 export function startRouter() {
   document.addEventListener('click', (e) => {
     if (e.defaultPrevented || e.button !== 0 || e.metaKey || e.ctrlKey || e.shiftKey || e.altKey) return;
     const link = e.target instanceof Element ? e.target.closest<HTMLAnchorElement>('a[href]') : null;
-    if (!link || link.target || link.origin !== location.origin || !PATHS.includes(link.pathname)) return;
+    if (!link || link.target || link.origin !== location.origin) return;
+    if (!PATHS.includes(link.pathname) && !characterFromPath(link.pathname)) return;
     e.preventDefault();
-    if (link.pathname === location.pathname) return;
-    history.pushState(null, '', link.href);
-    listeners.forEach((notify) => notify());
+    navigate(link.href);
   });
 }

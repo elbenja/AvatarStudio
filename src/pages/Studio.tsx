@@ -6,6 +6,7 @@ import { MobileStudio, tick } from '../components/templates/MobileStudio/MobileS
 import { Onboarding } from '../components/templates/Onboarding/Onboarding';
 import { CARD_LEAVE_MS } from '../components/organisms/AboutOverlay/AboutOverlay';
 import { preloadAvatars, whenQuiet } from '../avatar/mount';
+import { CHARACTERS, type Character } from '../avatar/characters';
 
 /** Below this width the floating desktop chrome would crowd the stage, so the phone layout takes over. */
 export const DESKTOP_QUERY = '(min-width: 960px)';
@@ -19,11 +20,11 @@ const markIntroSeen = () => { try { localStorage.setItem(SEEN_KEY, '1'); } catch
  * The page owns the studio state; the templates only lay it out. Switching layouts at the breakpoint keeps
  * the character, emotion and motion settings as they were.
  */
-export function Studio() {
+export function Studio({ linkedCharacter }: { linkedCharacter?: Character }) {
   const desktop = useMediaQuery(DESKTOP_QUERY);
-  const studio = useStudioController(desktop ? undefined : tick);
+  const studio = useStudioController(linkedCharacter ?? CHARACTERS[0], desktop ? undefined : tick);
 
-  const [intro, setIntro] = useState<'open' | 'leaving' | null>(() => (seenIntro() ? null : 'open'));
+  const [intro, setIntro] = useState<'open' | 'leaving' | null>(() => (linkedCharacter || seenIntro() ? null : 'open'));
   const leaveTimer = useRef(0);
   useEffect(() => () => clearTimeout(leaveTimer.current), []);
   // Every character's module is fetched once the page settles, so a pick only has to sculpt.

@@ -5,10 +5,11 @@ import { useDownloads, type SaveState } from '../hooks/useDownloads';
 import { usePrefersReducedMotion } from '../hooks/useMediaQuery';
 import { useStudio, type StudioState } from './studio';
 import { track } from '../analytics';
+import { characterUrl, navigate } from '../router';
 
 /** What a layout template receives: the state, named actions, and the downloads. Templates own no studio state. */
 export interface StudioController {
-  state: StudioState;
+  state: StudioState & { who: CharacterId };
   character: Character;
   actions: {
     setWho: (id: CharacterId) => void;
@@ -26,14 +27,17 @@ export interface StudioController {
 /** A layout template: the controller, plus whether the stage may start its 3D yet. */
 export type StudioTemplateProps = StudioController & { live?: boolean };
 
-export function useStudioController(onDownloaded?: () => void): StudioController {
+export function useStudioController(character: Character, onDownloaded?: () => void): StudioController {
   const calm = usePrefersReducedMotion();
   const [state, dispatch] = useStudio(calm);
-  const character = characterById(state.who);
   const downloads = useDownloads(character, onDownloaded);
 
   const actions = useMemo<StudioController['actions']>(() => ({
-    setWho: (who) => { track('pick', characterById(who).slug); dispatch({ type: 'who', who }); },
+    setWho: (who) => {
+      const { slug } = characterById(who);
+      track('pick', slug);
+      navigate(characterUrl(slug));
+    },
     setMood: (mood) => dispatch({ type: 'mood', mood }),
     nextMood: () => dispatch({ type: 'nextMood' }),
     setMotion: (motion) => dispatch({ type: 'motion', motion }),
@@ -43,5 +47,5 @@ export function useStudioController(onDownloaded?: () => void): StudioController
     togglePause: () => dispatch({ type: 'togglePause' }),
   }), []);
 
-  return { state, character, actions, downloads };
+  return { state: { ...state, who: character.id }, character, actions, downloads };
 }

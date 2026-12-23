@@ -1,10 +1,9 @@
 import { useReducer } from 'react';
-import type { CharacterId, Mood, Motion } from '../avatar/types';
+import type { Mood, Motion } from '../avatar/types';
 import { EMOTIONS } from '../avatar/characters';
 
 /** Everything the studio controls about the character on stage. Both layouts read and write this. */
 export interface StudioState {
-  who: CharacterId;
   mood: Mood;
   motion: Motion;
   speed: number;
@@ -16,7 +15,6 @@ export interface StudioState {
 }
 
 export type StudioAction =
-  | { type: 'who'; who: CharacterId }
   | { type: 'mood'; mood: Mood }
   | { type: 'nextMood' }
   | { type: 'motion'; motion: Motion }
@@ -29,12 +27,11 @@ export const TURN = { min: -180, max: 180, step: 1, home: 35 } as const;
 
 export function initialStudio(calm: boolean): StudioState {
   // The character starts neutral (a tap makes it smile). With reduced motion it starts standing and moves gently.
-  return { who: 'bear', mood: -1, motion: calm ? 'idle' : 'move', speed: 1, bounce: calm ? 0.4 : 1, turn: TURN.home, paused: false };
+  return { mood: -1, motion: calm ? 'idle' : 'move', speed: 1, bounce: calm ? 0.4 : 1, turn: TURN.home, paused: false };
 }
 
 export function studioReducer(s: StudioState, a: StudioAction): StudioState {
   switch (a.type) {
-    case 'who': return s.who === a.who ? s : { ...s, who: a.who };
     case 'mood': return s.mood === a.mood ? s : { ...s, mood: a.mood };
     case 'nextMood': return { ...s, mood: (s.mood + 1) % EMOTIONS.length };
     case 'motion': return { ...s, motion: a.motion };
