@@ -2,17 +2,25 @@ import { MathUtils, Quaternion, Spherical, Vector3 } from 'three';
 import type { Joint, Pose, XYZ } from '../avatar/puppet/model';
 
 export interface Reference { image: string; opacity: number }
-export interface Frame {
-  note?: string;
-  reference?: Reference;
+export interface PlaybackFrame {
   pose: Pose;
-  image: string;
   hold: number;
   seconds: number;
   ease: 'Linear' | 'Smooth' | 'Cut';
 }
+export interface Frame extends PlaybackFrame {
+  note?: string;
+  reference?: Reference;
+  image: string;
+}
+export interface PlayerSettings {
+  mode: 'scroll' | 'tap' | 'auto';
+  idle: boolean;
+  anchor: string;
+}
 export interface CanvasSettings { width?: number; height?: number; color: string }
 export interface Board {
+  player?: PlayerSettings;
   canvas?: CanvasSettings;
   reference?: Reference;
   draft: Pose;
@@ -30,8 +38,8 @@ export function onionPoses({ frames, index }: Board, settings: OnionSettings) {
   };
 }
 
-const gap = (f: Frame) => f.ease === 'Cut' ? 0 : f.seconds;
-export function duration(frames: Frame[]) {
+const gap = (f: PlaybackFrame) => f.ease === 'Cut' ? 0 : f.seconds;
+export function duration(frames: PlaybackFrame[]) {
   return frames.reduce((time, f, i) => time + f.hold + (i + 1 < frames.length ? gap(f) : 0), 0);
 }
 
@@ -73,7 +81,7 @@ function between(a: Pose, b: Pose, t: number): Pose {
 }
 
 // Playback and insertion must agree about which side of a cut owns the playhead.
-export function locate(frames: Frame[], time: number) {
+export function locate<T extends PlaybackFrame>(frames: T[], time: number) {
   for (const [index, frame] of frames.entries()) {
     const span = frame.hold + gap(frame);
     if (time < span || index === frames.length - 1) {
@@ -84,11 +92,16 @@ export function locate(frames: Frame[], time: number) {
   throw new Error('A storyboard needs a capture');
 }
 
-export function sample(frames: Frame[], time: number): Pose {
+export function sample(frames: PlaybackFrame[], time: number): Pose {
   const { frame, index, elapsed } = locate(frames, time);
   if (elapsed < frame.hold || index === frames.length - 1) return frame.pose;
-  const t = (elapsed - frame.hold) / frame.seconds;
-  return between(frame.pose, frames[index + 1].pose, frame.ease === 'Smooth' ? t * t * (3 - 2 * t) : t);
+  return transitionPose(frame, frames[index + 1], elapsed - frame.hold);
+}
+
+export function transitionPose(from: PlaybackFrame, to: PlaybackFrame, elapsed: number) {
+  if (elapsed >= gap(from)) return to.pose;
+  const t = elapsed / from.seconds;
+  return between(from.pose, to.pose, from.ease === 'Smooth' ? t * t * (3 - 2 * t) : t);
 }
 
 export function insertPreview(frames: Frame[], time: number, pose: Pose, image: string): Board {

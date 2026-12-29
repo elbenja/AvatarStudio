@@ -11,3 +11,8 @@ declare module 'virtual:avatar/*' {
   export const ui: string;
   export function boot(host: unknown): void;
 }
+
+declare module 'virtual:puppet-player-source' {
+  const source: string;
+  export default source;
+}

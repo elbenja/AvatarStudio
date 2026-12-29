@@ -3,7 +3,7 @@ import {
   MeshStandardMaterial, PlaneGeometry, SphereGeometry, SRGBColorSpace, type Scene,
 } from 'three';
 import type { SceneProp } from '../../state/props';
-import type { Board } from '../../state/storyboard';
+import type { Pose } from './model';
 
 function panel(p: Extract<SceneProp, { text: string } | { kind: 'Image' }>, image?: HTMLImageElement) {
   const canvas = document.createElement('canvas');
@@ -98,10 +98,10 @@ export function createProps(scene: Scene) {
   scene.add(root);
 
   // Decode once before playback, including assets that first appear in later captures.
-  function prepare(board: Board) {
+  function prepare(board: { draft?: Pose; frames: { pose: Pose }[] }) {
     const urls = new Set<string>();
     for (const pose of [board.draft, ...board.frames.map(f => f.pose)]) {
-      for (const p of pose.props ?? []) if ('image' in p && p.image) urls.add(p.image);
+      for (const p of pose?.props ?? []) if ('image' in p && p.image) urls.add(p.image);
     }
     for (const url of images.keys()) if (!urls.has(url)) images.delete(url);
     const pending = [];

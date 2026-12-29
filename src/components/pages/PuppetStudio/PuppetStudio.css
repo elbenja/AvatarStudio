@@ -50,7 +50,7 @@
 @media (max-width: 640px) {
   .sd-puppet > header { gap: 7px; padding: 8px 10px; }
   .sd-puppet header .sd-btn { font-size: var(--sd-text-sm); padding: 0 8px; }
-  .sd-puppet header span[role=status]:not(.sd-puppet-alert), .sd-puppet :is(header,.sd-puppet-tools) .sd-ico { display: none; }
+  .sd-puppet header span[role=status]:not(.sd-puppet-alert), .sd-puppet :is(header > .sd-btn,.sd-puppet-tools) .sd-ico { display: none; }
   .sd-puppet-tools .sd-btn, .sd-puppet-toggle.sd-btn { padding: 0 9px; }
   .sd-puppet-camera { bottom: 10px; left: 10px; }
 }

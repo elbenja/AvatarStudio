@@ -3,6 +3,7 @@ import { cpSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { defineConfig } from 'vite';
 import react from '@vitejs/plugin-react';
+import { playerSource } from './vite/player-source';
 import { avatarSource } from './vite/avatar-source';
 
 // Telepa is a separate page in plain JavaScript: its files ship as they are under /telepa/.
@@ -18,7 +19,7 @@ const telepa = {
 };
 
 export default defineConfig({
-  plugins: [react(), avatarSource({ dir: fileURLToPath(new URL('./html', import.meta.url)) }), telepa],
+  plugins: [react(), playerSource(), avatarSource({ dir: fileURLToPath(new URL('./html', import.meta.url)) }), telepa],
   build: {
     target: 'es2022',
     // three is one 500 kB library every character needs; it is split out and cached, not worth warning about.

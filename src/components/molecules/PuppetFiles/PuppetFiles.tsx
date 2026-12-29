@@ -1,6 +1,7 @@
 import { useRef, useState } from 'react';
 import type { Editor } from '../../../avatar/puppet/editor';
 import { createProject, loadProject, saveProject, updateBoard, type Project } from '../../../state/puppetProject';
+import { download } from './download';
 import { Button } from '../../atoms/Button/Button';
 import { readImage } from '../../../state/props';
 import { exportSequence } from './exportSequence';
@@ -12,17 +13,10 @@ interface Props {
   change: (project: Project) => void;
   loading: boolean;
   present: () => void;
+  openPlayer: () => void;
 }
 
-function download(file: Blob, filename: string) {
-  const link = document.createElement('a');
-  link.href = URL.createObjectURL(file);
-  link.download = filename;
-  link.click();
-  window.setTimeout(() => URL.revokeObjectURL(link.href), 4000);
-}
-
-export function PuppetFiles({ project, editor, change, loading, present }: Props) {
+export function PuppetFiles({ project, editor, change, loading, present, openPlayer }: Props) {
   const input = useRef<HTMLInputElement>(null), sketch = useRef<HTMLInputElement>(null);
   const panel = useRef<HTMLDivElement>(null), manager = useRef<HTMLDivElement>(null);
   const progress = useRef<HTMLDialogElement>(null);
@@ -98,16 +92,18 @@ export function PuppetFiles({ project, editor, change, loading, present }: Props
       <input ref={sketch} hidden type="file" accept="image/png,image/jpeg,image/webp" onChange={e => read(e.currentTarget, false)} />
       <label>Project<input type="text" key={project.name} defaultValue={project.name} maxLength={64} aria-label="Project name"
         onBlur={e => rename(e.target, true)} onKeyDown={e => { if (e.key === 'Enter') e.currentTarget.blur(); }} /></label>
-      <p>One project autosaves here. Save a copy before starting or opening another.</p>
-      <Button kind="quiet" label="New project" onClick={() => { change(createProject(blank)); panel.current?.hidePopover(); }} />
-      <Button kind="quiet" label="Open project…" onClick={() => input.current?.click()} />
+      <p>Save a copy before switching projects.</p>
+      <Button kind="quiet" label="New project" glyph="plus" onClick={() => { change(createProject(blank)); panel.current?.hidePopover(); }} />
+      <Button kind="quiet" label="Open project…" glyph="folder" onClick={() => input.current?.click()} />
       <Button kind="quiet" label="Save .puppet" glyph="download" onClick={save} />
-      <Button kind="quiet" label="Manage sequences…" onClick={() => { panel.current?.hidePopover(); manager.current?.showPopover(); }} />
+      <Button kind="quiet" label="Manage sequences…" glyph="layers" onClick={() => { panel.current?.hidePopover(); manager.current?.showPopover(); }} />
       <hr />
       <Button kind="quiet" label="Present" className="sd-file-present" disabled={disabled} onClick={present} />
       <Button kind="quiet" label="Export storyboard PDF" disabled={disabled} onClick={() => deliver('pdf')} />
       <Button kind="quiet" label="Export slides HTML" disabled={disabled} onClick={() => deliver('html')} />
-      <p>Exports use the active sequence. Only the PDF includes directing notes.</p>
+      <Button kind="quiet" label="React player…" disabled={disabled}
+        onClick={() => { panel.current?.hidePopover(); openPlayer(); }} />
+      <p>Only PDFs include notes.</p>
       {error && <p role="alert">{error}</p>}
       <hr />
       <Button kind="quiet" label={ref ? 'Replace sketch…' : 'Import sketch…'} glyph="image" onClick={() => sketch.current?.click()} />
@@ -117,7 +113,7 @@ export function PuppetFiles({ project, editor, change, loading, present }: Props
         </label>
         <Button kind="quiet" label="Remove sketch" onClick={() => edit({ reference: undefined })} />
       </>}
-      <p>Sketches stay with each capture and are hidden in playback and exports.</p>
+      <p>Sketches appear only while editing.</p>
     </div>
     <div ref={manager} id="sd-sequences" className="sd-puppet-files" popover="auto">
       <strong>{project.name}</strong>

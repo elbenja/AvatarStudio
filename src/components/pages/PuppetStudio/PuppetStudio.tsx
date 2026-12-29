@@ -10,6 +10,7 @@ import { OrbitLoader } from '../../atoms/OrbitLoader/OrbitLoader';
 import { FrameInspector, type Guides } from '../../organisms/FrameInspector/FrameInspector';
 import { PropInspector } from '../../organisms/PropInspector/PropInspector';
 import { PoseInspector } from '../../organisms/PoseInspector/PoseInspector';
+import { PlayerExport } from '../../organisms/PlayerExport/PlayerExport';
 import { PuppetPresentation } from '../../organisms/PuppetPresentation/PuppetPresentation';
 import { Storyboard } from '../../organisms/Storyboard/Storyboard';
 import './PuppetStudio.css';
@@ -35,6 +36,7 @@ export function PuppetStudio() {
   const [onion, setOnion] = useState<OnionSettings>({ enabled: false, previous: 30, next: 30 });
   const previousCanvas = useRef<HTMLCanvasElement>(null);
   const nextCanvas = useRef<HTMLCanvasElement>(null);
+  const [player, setPlayer] = useState(false);
   const [presentationRatio, setPresentationRatio] = useState<number>();
   const [slide, setSlide] = useState<number>();
   const [playing, setPlaying] = useState(false);
@@ -227,7 +229,7 @@ export function PuppetStudio() {
       {!presentation && <header>
         <h1 className="sd-visually-hidden">Puppet Studio</h1>
         <Logo studio="Puppet Studio" />
-        {ready && !preview && <PuppetFiles project={project} editor={editor} change={changeProject} loading={loading} present={present} />}
+        {ready && !preview && <PuppetFiles project={project} editor={editor} change={changeProject} loading={loading} present={present} openPlayer={() => setPlayer(true)} />}
         {board && <span role="status" className={saved ? '' : 'sd-puppet-alert'}>{saved ? 'Saved locally' : 'Autosave unavailable'}</span>}
         <div className="sd-puppet-history">
           {[false, true].map(redo => <button key={String(redo)} aria-label={redo ? 'Redo' : 'Undo'}
@@ -296,6 +298,8 @@ export function PuppetStudio() {
           playing={playing} step={step} play={play} exit={exit} /> :
         <Storyboard board={board} edit={edit} capture={capture} loading={loading} time={time} playing={playing}
           seek={seek} onion={onion} onOnion={setOnion} play={play} />)}
+      {player && ready && <PlayerExport sequence={board} aspect={editor.model.api.camera.aspect}
+        close={() => setPlayer(false)} save={settings => edit({ ...board, player: settings })} />}
     </main>
   );
 }

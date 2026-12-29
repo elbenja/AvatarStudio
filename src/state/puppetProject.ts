@@ -90,6 +90,11 @@ function decodeBoard(data: Board, home: Pose, assets: string[]): Board {
     check(image(url) && Number.isFinite(ref.opacity) && ref.opacity >= 0 && ref.opacity <= 100);
     return { image: url, opacity: ref.opacity };
   };
+  if (data.player !== undefined) {
+    const { mode, idle, anchor } = data.player;
+    check(['scroll', 'tap', 'auto'].includes(mode) && typeof idle === 'boolean' && typeof anchor === 'string');
+    check(['', 'leftHand', 'rightHand'].includes(anchor) || anchor.startsWith('prop:'));
+  }
   if (data.canvas !== undefined) {
     const { width, height, color: bg } = data.canvas;
     check(color(bg));
@@ -108,7 +113,7 @@ function decodeBoard(data: Board, home: Pose, assets: string[]): Board {
     check([f.hold, f.seconds].every(n => Number.isFinite(n) && n >= 0 && n <= 120));
     f.reference = decode(f.reference);
   }
-  return { canvas: data.canvas, draft: data.draft, frames: data.frames, index: data.index, reference: decode(data.reference) };
+  return { player: data.player, canvas: data.canvas, draft: data.draft, frames: data.frames, index: data.index, reference: decode(data.reference) };
 }
 
 export function loadProject(text: string, home: Pose): Project {

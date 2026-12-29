@@ -1,0 +1,31 @@
+.sd-player-export { margin: auto; padding: 0; border: none; width: min(960px, 96vw); max-height: 94dvh; border-radius: var(--sd-r-panel); color: var(--sd-ink); background: var(--sd-surface); box-shadow: var(--sd-shadow-panel); }
+.sd-player-export::backdrop { background: var(--sd-scrim); }
+.sd-player-export :is(header,footer) { display: flex; align-items: center; gap: 12px; padding: 12px 20px; }
+.sd-player-export h2 { font-size: var(--sd-text-lg); white-space: nowrap; margin: 0; }
+.sd-player-export header span, .sd-player-export p { color: var(--sd-muted); }
+.sd-player-export header > span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.sd-player-export header .sd-btn { margin-left: auto; }
+.sd-player-layout { display: grid; grid-template-columns: minmax(0, 1fr) 286px; border-block: 1px solid var(--sd-line); }
+.sd-player-demo { background: var(--sd-well); display: grid; grid-template-rows: 1fr auto; gap: 12px; padding: 16px; }
+.sd-player-bounds { container-type: size; min-height: 320px; display: grid; place-items: center; }
+.sd-player-preview { --sd-player-height: 100cqh; container-type: size; width: min(100cqw, 100cqh * var(--aspect)); aspect-ratio: var(--aspect); overflow: auto; overscroll-behavior: contain; scrollbar-width: none; box-shadow: var(--sd-shadow-pill); }
+.sd-player-preview div:has(> .sd-player-anchor) { pointer-events: none; }
+.sd-player-anchor { white-space: nowrap; background: var(--sd-ink); color: var(--sd-ink-inverse); padding: 6px 12px; border-radius: var(--sd-r-pill); font-size: var(--sd-text-sm); }
+.sd-player-export p { margin: 0; font-size: var(--sd-text-sm); line-height: 1.5; }
+.sd-player-demo p { text-align: center; }
+.sd-player-layout section { display: grid; grid-template-columns: minmax(0, 1fr); gap: 10px; padding: 20px; align-content: start; }
+.sd-player-modes { display: flex; padding: 3px; border-radius: var(--sd-r-ctl); background: var(--sd-well); }
+.sd-player-modes .sd-btn { flex: 1; padding: 0 8px; height: 32px; }
+.sd-player-modes .sd-btn[aria-pressed=true] { background: var(--sd-surface); box-shadow: var(--sd-shadow-pill); }
+.sd-player-layout label { display: flex; gap: 8px; align-items: center; }
+.sd-player-layout :is(label[for],strong:last-of-type) { margin-top: 10px; font-weight: 600; }
+.sd-player-layout :is(select,code) { padding: 10px; border: none; border-radius: var(--sd-r-tip); background: var(--sd-well); min-width: 0; }
+.sd-player-layout code { font: var(--sd-text-sm)/1.5 var(--sd-mono); white-space: pre-wrap; overflow-wrap: anywhere; }
+.sd-player-export footer { justify-content: end; flex-wrap: wrap; position: sticky; bottom: 0; background: var(--sd-surface); }
+.sd-player-export [role=alert] { color: var(--sd-alert); }
+@media (max-width: 760px) {
+  .sd-player-layout { grid-template-columns: minmax(0, 1fr); }
+  .sd-player-bounds { min-height: min(35dvh, 280px, (96vw - 32px) / var(--aspect)); }
+  .sd-player-export :is(header,footer), .sd-player-layout section { padding: 12px; gap: 8px; }
+  .sd-player-export footer .sd-btn { padding: 0 10px; }
+}
