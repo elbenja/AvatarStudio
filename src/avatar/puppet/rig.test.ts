@@ -1,7 +1,19 @@
 import { expect, it } from 'vitest';
 import { BoxGeometry, Group, Mesh, Vector3 } from 'three';
+import { chains, joints, selectableJoints } from './model';
 import { dogRig, pigRig } from './softRig';
 import { solve, stretchLimb } from './rig';
+
+it('keeps the full skeleton but hides elbow and knee controls for Chanchito and Pipo', () => {
+  for (const [, middle, end] of chains) {
+    expect(joints).toContain(middle);
+    expect(selectableJoints('astronaut')).toContain(middle);
+    for (const id of ['pig', 'dog'] as const) {
+      expect(selectableJoints(id)).not.toContain(middle);
+      expect(selectableJoints(id)).toContain(end);
+    }
+  }
+});
 
 function limb() {
   const root = new Group(), upper = new Group(), lower = new Group(), end = new Group();

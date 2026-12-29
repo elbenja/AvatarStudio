@@ -4,7 +4,7 @@ import type { CharacterId } from '../../../avatar/catalog';
 import { characterById } from '../../../avatar/characters';
 import { Logo } from '../../molecules/Logo/Logo';
 import { createEditor, type Editor, type Inspection, type Tool } from '../../../avatar/puppet/editor';
-import { chains, movable, jointNames, type Joint, type OnionLayer, type Pose } from '../../../avatar/puppet/model';
+import { chains, movable, jointNames, selectableJoints, type Joint, type OnionLayer, type Pose } from '../../../avatar/puppet/model';
 import { duration, insertPreview, locate, onionPoses, sample, type Board, type OnionSettings } from '../../../state/storyboard';
 import { createProject, loadProject, saveProject, switchCharacter, updateBoard, type Project } from '../../../state/puppetProject';
 import { PuppetFiles } from '../../molecules/PuppetFiles/PuppetFiles';
@@ -37,7 +37,7 @@ export function PuppetStudio() {
   const [requested, setRequested] = useState<CharacterId>();
   const [info, setInfo] = useState<Inspection>();
   const [error, setError] = useState('');
-  const [joint, select] = useState<Joint>('body');
+  const [selected, select] = useState<Joint>('body');
   const [tool, setTool] = useState<Tool>('Pose');
   const [locked, setLock] = useState(false);
   const [open, setOpen] = useState(false);
@@ -59,6 +59,8 @@ export function PuppetStudio() {
   const id = requested ?? board?.character ?? 'astronaut';
   const character = characterById(id);
   const names = jointNames(id);
+  const available = selectableJoints(id);
+  const joint = available.includes(selected) ? selected : 'body';
   const editor = mounted?.model.puppet.id === id ? mounted : undefined;
   const past = useRef<Project[]>([]), future = useRef<Project[]>([]);
   const [saved, setSaved] = useState(initial.saved);
@@ -277,7 +279,7 @@ export function PuppetStudio() {
             {!preview && guides['Center lines'] && <div className="sd-frame-guides sd-frame-guides--center" />}
             {!preview && guides['Safe area'] && <div className="sd-frame-safe" />}
             <div hidden={!ready || preview || tool !== 'Pose'}>
-              {handles.map(key => <button key={key} data-joint={key} aria-label={names[key]} title={names[key]}
+              {handles.filter(key => available.includes(key)).map(key => <button key={key} data-joint={key} aria-label={names[key]} title={names[key]}
                 aria-pressed={joint === key} className={info?.pose.pins[key] ? 'sd-pinned' : ''}
                 onPointerDown={() => select(key)} onClick={() => select(key)} />)}
             </div>

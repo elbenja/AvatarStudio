@@ -2,7 +2,7 @@ import { useState } from 'react';
 import type { CharacterId } from '../../../avatar/catalog';
 import { CHARACTERS, EMOTIONS, characterById } from '../../../avatar/characters';
 import type { Editor, Inspection } from '../../../avatar/puppet/editor';
-import { chainIndex, chains, joints, movable, jointNames, type Joint } from '../../../avatar/puppet/model';
+import { chainIndex, chains, selectableJoints, movable, jointNames, type Joint } from '../../../avatar/puppet/model';
 import { NumberField } from '../../atoms/NumberField/NumberField';
 import { TransformAxes } from '../../molecules/TransformAxes/TransformAxes';
 import { Button } from '../../atoms/Button/Button';
@@ -61,7 +61,7 @@ export function PoseInspector({ editor, info, joint, select, captured, choose }:
       <section>
         <h2>Transform</h2>
         <select aria-label="Selected joint" value={joint} onChange={e => select(e.target.value as Joint)}>
-          {joints.map(k => <option key={k} value={k}>{names[k]}</option>)}
+          {selectableJoints(id).map(k => <option key={k} value={k}>{names[k]}</option>)}
         </select>
         <TransformAxes name={names[joint]} position={movable(joint) ? info.position : undefined}
           rotation={info.rotation} change={editor.setAxis} />

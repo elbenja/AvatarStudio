@@ -39,6 +39,9 @@ export const chains = [
   ['leftShoulder', 'leftElbow', 'leftHand'], ['rightShoulder', 'rightElbow', 'rightHand'],
   ['leftHip', 'leftKnee', 'leftFoot'], ['rightHip', 'rightKnee', 'rightFoot'],
 ] as const;
+// Short limbs still bend internally and keep their full rotations in saved poses.
+const shortLimbJoints = joints.filter(key => !chains.some(([, middle]) => middle === key));
+export const selectableJoints = (id: CharacterId) => id === 'pig' || id === 'dog' ? shortLimbJoints : joints;
 export const chainIndex = (key: Joint) => chains.findIndex(c => c.some(j => j === key));
 export const movable = (key: Joint) => key === 'body' || chains.some(c => c[1] === key || c[2] === key);
 export const world = (node: Group) => node.getWorldPosition(new Vector3());
