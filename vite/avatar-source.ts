@@ -152,6 +152,46 @@ export function transformAvatarSource(html: string, name: string): string {
   ].join('\n');
 }
 
+// A separate module keeps the editor's manual clock and pose controls out of
+// the public character, including the HTML download. Reuse Astro's sculpt,
+// expression palette, motion curves and post-processing.
+export function transformPuppetSource(html: string, name: string): string {
+  let source = transformAvatarSource(html, name);
+  const edit = (anchor: string, replacement: string) => {
+    if (!source.includes(anchor)) fail(name, `missing puppet anchor: ${anchor}`);
+    source = source.replace(anchor, replacement);
+  };
+  edit('function tick() {', 'function tick(sample = false) {');
+  edit('km = 1 - Math.exp(-dt * 22)', 'km = sample ? 1 : 0');
+  edit('const breathe =', 'if (sample) { const breathe =');
+  edit('rig.updateMatrixWorld(true);', 'return; } rig.updateMatrixWorld(true);');
+  edit('const dy = LOOK_Y + CAM_LIFT * f - controls.target.y;', 'const dy = 0;');
+  edit('bodyShadow.scale.setScalar(1 - air * 0.25);', `
+    bodyShadow.position.set(rig.position.x, 0.004, rig.position.z);
+    bodyShadow.scale.setScalar(rig.scale.x * (1 - air * 0.25));`);
+  edit('host.loop(renderer, tick);', `
+    quality.locked = true;
+    host.model = {
+      rig, hips, chest, head, arms, legs, fit,
+      draw(emotion, sample, phase) {
+        setEmotion(emotion);
+        Object.assign(cur, NEUTRAL, POSES[emotion]);
+        Object.assign(smooth, MOTION0);
+        own = emotion ? 1 : 0;
+        fly.lift = sample === 'float' ? 1 : 0;
+        dance.w = sample === 'dance' ? 1 : 0;
+        dance.phase = phase;
+        host.t = phase / TEMPO;
+        tick(Boolean(sample));
+      },
+      dispose() {
+        for (const pass of composer.passes) pass.dispose();
+        composer.dispose();
+      }
+    };`);
+  return source;
+}
+
 export function avatarSource(options: { dir: string }): Plugin {
   const fileOf = (id: string) => {
     const file = CHARACTER_SOURCES[id];
@@ -176,9 +216,11 @@ export function avatarSource(options: { dir: string }): Plugin {
         }));
         return `export default ${JSON.stringify(framing)};`;
       }
-      const file = fileOf(name) ?? fail(name, `unknown character; known: ${Object.keys(CHARACTER_SOURCES).join(', ')}`);
+      const puppet = name === 'puppet-astro';
+      const file = fileOf(puppet ? 'astronaut' : name) ?? fail(name, `unknown character; known: ${Object.keys(CHARACTER_SOURCES).join(', ')}`);
       this.addWatchFile(file);
-      return transformAvatarSource(fs.readFileSync(file, 'utf8'), path.basename(file));
+      const transform = puppet ? transformPuppetSource : transformAvatarSource;
+      return transform(fs.readFileSync(file, 'utf8'), path.basename(file));
     },
     // "Download HTML" hands out the untouched page: served from /html in dev, copied into the build.
     configureServer(server) {

@@ -1,0 +1,193 @@
+import { Group, MathUtils, Plane, Raycaster, Vector2, Vector3 } from 'three';
+import { TransformControls } from 'three/addons/controls/TransformControls.js';
+import { createModel, movable, world, type Joint, type Pose } from './model';
+
+export type Tool = 'Pose' | 'Move' | 'Rotate' | 'View';
+export type Editor = ReturnType<typeof createEditor>;
+export type Inspection = ReturnType<Editor['inspect']>;
+
+export function createEditor(box: HTMLElement, changed: () => void, commit: (pose: Pose) => void) {
+  const model = createModel(box);
+  const { renderer, camera, scene, controls } = model.api;
+  const canvas = renderer.domElement;
+  const transform = new TransformControls(camera, canvas);
+  const helper = transform.getHelper(), proxy = new Group();
+  scene.add(helper, proxy);
+  transform.setSize(0.72);
+  let selected: Joint = 'body', tool: Tool = 'Pose', locked = false, preview = false;
+  let pending = 0, restoring = false;
+  const handles = Array.from(box.querySelectorAll<HTMLButtonElement>('[data-joint]'));
+  const point = new Vector3();
+  // Offset the end handles toward the palm and sole to separate them from
+  // elbows and knees in narrow viewports. The IK target stays at the pivot.
+  const offset: Partial<Record<Joint, number>> = {
+    head: 0.77, body: 1.23, leftFoot: -0.18, rightFoot: -0.18, leftHand: -0.12, rightHand: -0.12,
+  };
+  function render() {
+    pending = 0;
+    model.draw();
+    if (tool !== 'Pose' || preview) return;
+    for (const el of handles) {
+      const joint = el.dataset.joint as Joint;
+      const node = model.nodes[joint];
+      point.set(0, offset[joint] ?? 0, 0);
+      node.localToWorld(point).project(camera);
+      el.style.visibility = Math.abs(point.z) > 1 ? 'hidden' : '';
+      el.style.left = (point.x + 1) * 50 + '%';
+      el.style.top = (1 - point.y) * 50 + '%';
+    }
+  }
+  const request = () => { if (!pending) pending = requestAnimationFrame(render); };
+  function sync() {
+    controls.enabled = !locked && !preview && !transform.dragging;
+    const key = movable(selected) ? selected : 'body';
+    if (preview || tool === 'Pose' || tool === 'View') transform.detach();
+    else if (tool === 'Rotate') {
+      transform.setMode('rotate');
+      transform.setSpace('local');
+      transform.attach(model.nodes[selected]);
+    } else {
+      proxy.position.copy(world(model.nodes[key]));
+      transform.setMode('translate');
+      transform.setSpace('world');
+      transform.attach(proxy);
+    }
+    transform.enabled = helper.visible;
+    request();
+  }
+  function finish() {
+    sync();
+    changed();
+    commit(model.snapshot());
+  }
+  controls.addEventListener('change', request);
+  controls.addEventListener('end', () => {
+    if (!restoring && !transform.dragging && !preview) finish();
+  });
+  transform.addEventListener('change', request);
+  transform.addEventListener('mouseDown', () => { controls.enabled = false; });
+  transform.addEventListener('objectChange', () => {
+    if (tool === 'Move') model.move(movable(selected) ? selected : 'body', proxy.position);
+    else model.hold();
+    request();
+    changed();
+  });
+  transform.addEventListener('dragging-changed', e => {
+    if (!e.value) finish();
+  });
+
+  const ray = new Raycaster(), plane = new Plane();
+  function hit(x: number, y: number) {
+    const rect = canvas.getBoundingClientRect();
+    ray.setFromCamera(new Vector2((x - rect.left) * 2 / rect.width - 1, 1 - (y - rect.top) * 2 / rect.height), camera);
+    return ray.ray.intersectPlane(plane, new Vector3());
+  }
+  const events = new AbortController();
+  for (const button of handles) {
+    const joint = button.dataset.joint as Joint;
+    button.addEventListener('pointerdown', e => {
+      if (e.button !== 0 || !e.isPrimary) return;
+      button.setPointerCapture(e.pointerId);
+      const node = model.nodes[joint], start = world(node);
+      const rotation = node.rotation.clone();
+      plane.setFromNormalAndCoplanarPoint(camera.getWorldDirection(new Vector3()), start);
+      const origin = hit(e.clientX, e.clientY)!;
+      const drag = (event: PointerEvent) => {
+        if (event.pointerId !== e.pointerId) return;
+        if (movable(joint)) {
+          const at = hit(event.clientX, event.clientY);
+          if (at) model.move(joint, at.sub(origin).add(start));
+        } else {
+          node.rotation.set(rotation.x + (event.clientY - e.clientY) / 120,
+            rotation.y + (event.clientX - e.clientX) / 120, rotation.z);
+          model.hold();
+        }
+        request();
+        changed();
+      };
+      button.addEventListener('pointermove', drag);
+      button.addEventListener('lostpointercapture', () => {
+        button.removeEventListener('pointermove', drag);
+        finish();
+      }, { once: true });
+    }, { signal: events.signal });
+  }
+  const resize = new ResizeObserver(() => {
+    cancelAnimationFrame(pending);
+    model.fit();
+    render();
+  });
+  resize.observe(box);
+  sync();
+
+  return {
+    model, finish,
+    inspect() {
+      const node = model.nodes[selected];
+      const { x, y, z } = node.rotation;
+      return {
+        position: world(node).toArray(),
+        rotation: [x, y, z].map(MathUtils.radToDeg),
+        pose: model.snapshot(),
+      };
+    },
+    configure(joint: Joint, next: Tool, lock: boolean, playing: boolean) {
+      selected = joint;
+      tool = next;
+      locked = lock;
+      preview = playing;
+      sync();
+      changed();
+    },
+    restore(pose: Pose) {
+      restoring = true;
+      model.restore(pose);
+      restoring = false;
+      sync();
+      changed();
+    },
+    setAxis(kind: 'rotation' | 'position', axis: number, value: number) {
+      const node = model.nodes[selected];
+      if (kind === 'position') model.move(selected, world(node).setComponent(axis, value));
+      else {
+        node.rotation[(['x', 'y', 'z'] as const)[axis]] = MathUtils.degToRad(value);
+        model.hold();
+      }
+      finish();
+    },
+    view(name: string) {
+      const home = model.home;
+      if (name === 'Reset') {
+        camera.position.fromArray(home.eye);
+        controls.target.fromArray(home.target);
+      } else {
+        const direction = name === 'Front' ? [0, 0, 1] : name === 'Side' ? [1, 0, 0] : [0, 1, 0.02];
+        const distance = camera.position.distanceTo(controls.target);
+        camera.position.fromArray(direction).setLength(distance).add(controls.target);
+      }
+      controls.update();
+      finish();
+    },
+    image(thumb = false) {
+      const shown = helper.visible;
+      helper.visible = false;
+      model.draw();
+      helper.visible = shown;
+      request();
+      if (!thumb) return canvas.toDataURL('image/png');
+      const still = document.createElement('canvas');
+      still.width = 240;
+      still.height = Math.round(240 * canvas.height / canvas.width);
+      still.getContext('2d')!.drawImage(canvas, 0, 0, still.width, still.height);
+      return still.toDataURL('image/webp', 0.8);
+    },
+    dispose() {
+      events.abort();
+      resize.disconnect();
+      cancelAnimationFrame(pending);
+      scene.remove(helper, proxy);
+      transform.dispose();
+      model.dispose();
+    },
+  };
+}

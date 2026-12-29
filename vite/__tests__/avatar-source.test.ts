@@ -2,7 +2,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { describe, expect, it } from 'vitest';
 import { CHARACTERS } from '../../src/avatar/characters';
-import { CHARACTER_SOURCES, readFraming, transformAvatarSource } from '../avatar-source';
+import { CHARACTER_SOURCES, readFraming, transformAvatarSource, transformPuppetSource } from '../avatar-source';
 
 const HTML_DIR = path.resolve(__dirname, '../../html');
 
@@ -57,4 +57,14 @@ describe.each(Object.entries(CHARACTER_SOURCES))('%s (%s)', (_id, file) => {
     const noImports = out.replace(/^import .*$/gm, '').replace(/^export /gm, '');
     expect(() => new Function(noImports)).not.toThrow();
   });
+});
+
+it('exposes the editable joints only in the manually rendered Astro module', () => {
+  const file = CHARACTER_SOURCES.astronaut;
+  const html = fs.readFileSync(path.join(HTML_DIR, file), 'utf8');
+  const editor = transformPuppetSource(html, file);
+  expect(editor).toContain('rig, hips, chest, head, arms, legs, fit');
+  expect(editor).not.toContain('host.loop(');
+  expect(transformAvatarSource(html, file)).not.toContain('host.model');
+  expect(() => new Function(editor.replace(/^import .*$/gm, '').replace(/^export /gm, ''))).not.toThrow();
 });
