@@ -1,0 +1,7 @@
+.sd-puppet-files { position: fixed; inset: 54px auto auto min(162px, 100vw - 262px); margin: 0; width: 250px; padding: 8px; background: var(--sd-surface); color: var(--sd-ink); border: 0; border-radius: var(--sd-r-card); box-shadow: var(--sd-shadow-panel); }
+.sd-puppet-files .sd-btn { width: 100%; justify-content: start; padding: 0 10px; }
+.sd-puppet-files :is(p,label) { margin: 8px 10px; font-size: var(--sd-text-sm); line-height: 1.5; color: var(--sd-muted); }
+.sd-puppet-files label { display: flex; gap: 8px; align-items: center; }
+.sd-puppet-files input { width: 100px; }
+.sd-puppet-files p[role=alert] { color: var(--sd-alert); }
+.sd-puppet-files hr { border: 0; border-top: 1px solid var(--sd-line); }

@@ -30,17 +30,17 @@ export function Storyboard({ board, edit, capture, time, playing, play, seek, gh
     if (from < 0 || to === from) return;
     const next = frames.slice();
     next.splice(to, 0, ...next.splice(from, 1));
-    edit({ ...board, frames: next, index: to, draft: next[to].pose });
+    edit({ ...board, frames: next, index: to, draft: next[to].pose, reference: next[to].reference });
   }
   const remove = () => {
     const next = frames.filter((_, i) => i !== index);
     const at = Math.min(index, next.length - 1);
-    edit({ frames: next, index: at, draft: next[at]?.pose ?? board.draft });
+    edit({ frames: next, index: at, draft: next[at]?.pose ?? board.draft, reference: next[at] ? next[at].reference : board.reference });
   };
   const duplicate = () => {
     const next = frames.slice();
     next.splice(index + 1, 0, frame);
-    edit({ frames: next, index: index + 1, draft: frame.pose });
+    edit({ frames: next, index: index + 1, draft: frame.pose, reference: frame.reference });
   };
   return (
     <section className="sd-story" aria-label="Storyboard">
@@ -58,7 +58,7 @@ export function Storyboard({ board, edit, capture, time, playing, play, seek, gh
         <div ref={strip} className="sd-story-strip">
           {frames.map((f, i) => (
             <button type="button" key={i} aria-pressed={i === index && time === null} aria-label={'Capture ' + (i + 1)}
-              onClick={() => edit({ ...board, draft: f.pose, index: i })} draggable
+              onClick={() => edit({ ...board, draft: f.pose, reference: f.reference, index: i })} draggable
               onDragStart={e => { dragged.current = i; e.dataTransfer.setData('text/plain', String(i)); }}
               onDragEnd={() => { dragged.current = -1; }} onDragOver={e => e.preventDefault()}
               onDrop={e => { e.preventDefault(); reorder(dragged.current, i); }}>

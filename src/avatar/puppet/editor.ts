@@ -142,6 +142,7 @@ export function createEditor(box: HTMLElement, changed: () => void, commit: (pos
     restore(pose: Pose) {
       restoring = true;
       model.restore(pose);
+      if (preview) model.hold();
       restoring = false;
       sync();
       changed();

@@ -50,3 +50,10 @@
   .sd-puppet-tools .sd-btn, .sd-puppet-toggle.sd-btn { padding: 0 9px; }
   .sd-puppet-camera { bottom: 10px; left: 10px; }
 }
+@media (max-width: 420px) {
+  .sd-puppet > header { padding-inline: 6px; gap: 4px; }
+  .sd-puppet-history { gap: 0; }
+  .sd-puppet-history button { width: 30px; }
+  .sd-puppet header .sd-btn { padding: 0 5px; }
+  .sd-puppet header .sd-puppet-alert[role=status] { position: absolute; top: 54px; left: 8px; z-index: 2; background: var(--sd-surface); }
+}

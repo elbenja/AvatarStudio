@@ -2,6 +2,8 @@ import { useEffect, useRef, useState } from 'react';
 import { createEditor, type Editor, type Inspection, type Tool } from '../../../avatar/puppet/editor';
 import { chains, movable, names, type Joint, type Pose } from '../../../avatar/puppet/model';
 import { duration, sample, type Board } from '../../../state/storyboard';
+import { loadProject, saveProject } from '../../../state/puppetProject';
+import { PuppetFiles } from '../../molecules/PuppetFiles/PuppetFiles';
 import { Button } from '../../atoms/Button/Button';
 import { OrbitLoader } from '../../atoms/OrbitLoader/OrbitLoader';
 import { PoseInspector } from '../../organisms/PoseInspector/PoseInspector';
@@ -65,7 +67,7 @@ export function PuppetStudio() {
         try {
           const raw = localStorage.getItem(storage);
           if (raw) {
-            const data: Board = JSON.parse(raw);
+            const data = loadProject(raw, instance.model.home);
             instance.restore(data.draft);
             initial = data;
           }
@@ -80,8 +82,10 @@ export function PuppetStudio() {
   }, []);
   useEffect(() => {
     if (!board) return;
-    try { localStorage.setItem(storage, JSON.stringify(board)); setSaved(true); }
-    catch { setSaved(false); }
+    try {
+      localStorage.setItem(storage, saveProject(board));
+      setSaved(true);
+    } catch { setSaved(false); }
   }, [board]);
   useEffect(() => { editor?.configure(joint, tool, locked, preview); }, [editor, joint, tool, locked, preview]);
   useEffect(() => {
@@ -121,8 +125,8 @@ export function PuppetStudio() {
     const index = board.index + (overwrite ? 0 : 1);
     const timing = overwrite ? frames[index] : { hold: 0.5, seconds: 1, ease: 'Smooth' as const };
     const draft = editor.model.snapshot();
-    frames.splice(index, overwrite ? 1 : 0, { ...timing, pose: draft, image: editor.image(true) });
-    edit({ draft, frames, index });
+    frames.splice(index, overwrite ? 1 : 0, { ...timing, reference: board.reference, pose: draft, image: editor.image(true) });
+    edit({ ...board, draft, frames, index });
   }
   function exportImage() {
     if (!editor) return;
@@ -143,6 +147,7 @@ export function PuppetStudio() {
           </svg>
         </a>
         <h1>Puppet Studio</h1>
+        {ready && !preview && <PuppetFiles board={board} home={editor.model.home} edit={edit} />}
         {board && <span role="status" className={saved ? '' : 'sd-puppet-alert'}>{saved ? 'Saved locally' : 'Autosave unavailable'}</span>}
         <div className="sd-puppet-history">
           {[false, true].map(redo => <button key={String(redo)} aria-label={redo ? 'Redo' : 'Undo'}
@@ -157,6 +162,8 @@ export function PuppetStudio() {
         <div className="sd-puppet-stage" ref={box} aria-label="Astro posing viewport">
           {!editor && !error && <OrbitLoader on />}
           {error && <p role="alert">{error}</p>}
+          {board?.reference && !preview &&
+            <img className="sd-puppet-ghost" alt="" src={board.reference.image} style={{ opacity: board.reference.opacity / 100, objectFit: 'contain' }} />}
           {board && !preview && ghost > 0 && board.frames[board.index] &&
             <img className="sd-puppet-ghost" alt="" src={board.frames[board.index].image} style={{ opacity: ghost / 100 }} />}
           <div hidden={!ready || preview || tool !== 'Pose'}>

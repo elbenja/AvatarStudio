@@ -7,7 +7,7 @@
 .sd-inspector h2 { font-size: var(--sd-text-base); font-weight: 600; margin: 0; }
 .sd-inspector .sd-btn { font-size: var(--sd-text-md); padding: 0 12px; height: 34px; }
 .sd-inspector-actions .sd-btn { flex: 1; }
-.sd-inspector label, .sd-inspector span:not(.sd-btn span), .sd-inspector p { color: var(--sd-muted); }
+.sd-inspector label, .sd-inspector section > div > span, .sd-inspector p { color: var(--sd-muted); }
 .sd-inspector p { margin: 0; line-height: 1.55; font-size: var(--sd-text-sm); }
 .sd-inspector select, .sd-inspector input[type=number], .sd-axes label { background: var(--sd-well); border: 0; border-radius: var(--sd-r-tip); height: 34px; padding: 0 10px; }
 .sd-inspector label > :is(select, input[type=number], input[type=range]) { width: 56%; }
