@@ -1,6 +1,7 @@
 import { useState } from 'react';
 import type { StudioTemplateProps } from '../../../state/controller';
 import { GET_YOURS_URL } from '../../../config';
+import { PUPPET_URL } from '../../../router';
 import { Button } from '../../atoms/Button/Button';
 import { Section } from '../../atoms/Section/Section';
 import { Sweep } from '../../atoms/Sweep/Sweep';
@@ -64,12 +65,15 @@ export function MobileStudio({ state, character, actions, downloads, live }: Stu
       {/* The stage is inset and steps back under a sheet, so the glint sweeps the whole screen from here, behind the cards. */}
       <Sweep trigger={state.who} />
 
-      {/* About (bottom-left) and Voice (centre) float over the stage above the tabs; they step aside while a sheet is open. */}
+      {/* The floating controls step aside while a sheet is open. */}
       <div className={'sd-phone-float sd-phone-rail' + (open ? ' is-hidden' : '')} inert={open !== null}>
         <Rail compact onAbout={() => { tick(); setOpen(null); setAboutOpen(true); }} />
       </div>
       <div className={'sd-phone-float sd-phone-voice' + (open ? ' is-hidden' : '')} inert={open !== null}>
         <StartVoice />
+      </div>
+      <div className={'sd-phone-float sd-phone-puppet' + (open ? ' is-hidden' : '')} inert={open !== null}>
+        <Button href={PUPPET_URL} kind="float" label="Puppet" aria-label="Puppet Studio" />
       </div>
 
       <div className="sd-phone-sheet">

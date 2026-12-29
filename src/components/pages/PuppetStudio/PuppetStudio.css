@@ -5,8 +5,9 @@
 .sd-puppet :disabled:not(.sd-btn) { opacity: 0.42; }
 .sd-puppet > header { display: flex; align-items: center; gap: 12px; background: var(--sd-surface); border-bottom: 1px solid var(--sd-line-strong); padding: 12px 20px; }
 .sd-puppet h1 { font-size: 17px; letter-spacing: -0.04em; font-weight: 600; margin: 0; }
-.sd-puppet header a { color: var(--sd-ink); display: flex; }
-.sd-puppet header a:hover { color: var(--sd-blue); }
+.sd-puppet-home { display: flex; align-items: center; gap: 8px; min-height: var(--sd-hit); color: var(--sd-ink); text-decoration: none; white-space: nowrap; border-radius: var(--sd-r-tip); }
+.sd-puppet-home span { color: var(--sd-muted); font-size: var(--sd-text-sm); }
+.sd-puppet-home:is(:hover, :focus-visible) span { color: var(--sd-blue); text-decoration: underline; }
 .sd-puppet header span[role=status] { font-size: var(--sd-text-sm); color: var(--sd-muted); padding: 0 16px; border-left: 1px solid var(--sd-line-strong); }
 .sd-puppet header .sd-puppet-alert[role=status] { color: var(--sd-alert); }
 .sd-puppet-history { margin-left: auto; display: flex; gap: 4px; }

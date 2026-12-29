@@ -23,9 +23,13 @@ it('opens every character URL in the studio and gives it a direct route on Verce
   expect(characterFromPath('/characters/source/dog.html')).toBeUndefined();
 });
 
-it('serves the puppet workspace without shadowing a character', () => {
+it('serves the puppet workspace without shadowing a character', async () => {
+  vi.stubGlobal('location', new URL('https://avatarstudio.silverdesk.com/'));
+  const { PUPPET_URL, STUDIO_URL } = await import('./router');
+  expect(STUDIO_URL).toBe('/');
+  expect(PUPPET_URL).toBe('/puppet');
   expect(CATALOG.map(c => c.slug)).not.toContain('puppet');
-  for (const source of ['/puppet', '/puppet/']) {
+  for (const source of [PUPPET_URL, PUPPET_URL + '/']) {
     expect(config.rewrites).toContainEqual({ source, destination: '/index.html' });
   }
 });

@@ -4,11 +4,11 @@ import { App } from './App';
 import { loadAvatar } from './avatar/mount';
 import { CHARACTERS } from './avatar/characters';
 import { startAnalytics } from './analytics';
-import { characterFromPath, GET_YOURS_PATH, startRouter } from './router';
+import { characterFromPath, GET_YOURS_PATH, PUPPET_URL, startRouter } from './router';
 import './styles/global.css';
 
 const root = createRoot(document.getElementById('root')!);
-if (location.pathname.replace(/\/$/, '') === import.meta.env.BASE_URL + 'puppet') {
+if (location.pathname.replace(/\/$/, '') === PUPPET_URL) {
   document.title = 'Puppet Studio · Silverdesk Lab';
   import('./components/pages/PuppetStudio/PuppetStudio').then(({ PuppetStudio }) => {
     root.render(<StrictMode><PuppetStudio /></StrictMode>);

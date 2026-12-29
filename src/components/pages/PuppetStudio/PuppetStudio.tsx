@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
+import { STUDIO_URL } from '../../../router';
 import { createEditor, type Editor, type Inspection, type Tool } from '../../../avatar/puppet/editor';
 import { chains, movable, names, type Joint, type Pose } from '../../../avatar/puppet/model';
 import { duration, sample, type Board } from '../../../state/storyboard';
@@ -139,14 +140,17 @@ export function PuppetStudio() {
   return (
     <main className="sd-puppet">
       <header>
-        <a href={import.meta.env.BASE_URL} title="Back to Avatar Studio" aria-label="Back to Avatar Studio">
+        <a className="sd-puppet-home" href={STUDIO_URL} aria-label="Back to Avatar Studio">
           <svg viewBox="0 0 32 32" width="32" height="32" fill="none" aria-hidden="true">
             <rect width="32" height="32" rx="10" fill="currentColor" />
             <path d="m7 11 18-3M10 11l3 8 8 4 2-14" stroke="white" strokeWidth="1.6" strokeLinejoin="round"/>
             <circle cx="13" cy="19" r="3.6" fill="white"/><circle cx="21" cy="23" r="2.5" fill="white"/>
           </svg>
+          <div>
+            <h1>Puppet Studio</h1>
+            <span>← Avatar Studio</span>
+          </div>
         </a>
-        <h1>Puppet Studio</h1>
         {ready && !preview && <PuppetFiles board={board} home={editor.model.home} edit={edit} />}
         {board && <span role="status" className={saved ? '' : 'sd-puppet-alert'}>{saved ? 'Saved locally' : 'Autosave unavailable'}</span>}
         <div className="sd-puppet-history">

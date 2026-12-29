@@ -8,6 +8,8 @@ import { GET_YOURS_URL } from './config';
  * address and HTML file, and opens directly.
  */
 export const STUDIO_URL: string = import.meta.env.BASE_URL;
+// Puppet Studio boots its own document, so leave its links to the browser.
+export const PUPPET_URL = STUDIO_URL + 'puppet';
 
 const pathOf = (href: string) => {
   const url = new URL(href, location.href);
