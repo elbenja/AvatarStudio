@@ -9,13 +9,14 @@ interface Props {
   capture: (overwrite: boolean) => void;
   time: number | null;
   playing: boolean;
+  loading: boolean;
   play: () => void;
   seek: (seconds: number | null) => void;
   onion: OnionSettings;
   onOnion: (settings: OnionSettings) => void;
 }
 
-export function Storyboard({ board, edit, capture, time, playing, play, seek, onion, onOnion }: Props) {
+export function Storyboard({ board, edit, capture, time, playing, loading, play, seek, onion, onOnion }: Props) {
   const { frames, index } = board;
   const frame = frames[index], total = duration(frames);
   const strip = useRef<HTMLDivElement>(null);
@@ -35,26 +36,26 @@ export function Storyboard({ board, edit, capture, time, playing, play, seek, on
   const remove = () => {
     const next = frames.filter((_, i) => i !== index);
     const at = Math.min(index, next.length - 1);
-    edit({ frames: next, index: at, draft: next[at]?.pose ?? board.draft, reference: next[at] ? next[at].reference : board.reference });
+    edit({ ...board, frames: next, index: at, draft: next[at]?.pose ?? board.draft, reference: next[at] ? next[at].reference : board.reference });
   };
   const duplicate = () => {
     const next = frames.slice();
     next.splice(index + 1, 0, frame);
-    edit({ frames: next, index: index + 1, draft: frame.pose, reference: frame.reference });
+    edit({ ...board, frames: next, index: index + 1, draft: frame.pose, reference: frame.reference });
   };
   return (
     <section className="sd-story" aria-label="Storyboard">
       <div className="sd-story-bar">
         <strong>Storyboard</strong>
-        <Button kind="quiet" glyph={playing ? 'pause' : 'play'} label={playing ? 'Pause' : 'Play'} onClick={play} disabled={frames.length < 2 || !total} />
+        <Button kind="quiet" glyph={playing ? 'pause' : 'play'} label={playing ? 'Pause' : 'Play'} onClick={play} disabled={loading || frames.length < 2 || !total} />
         {time !== null && <Button kind="soft" label="Exit preview" onClick={() => seek(null)} />}
-        <input aria-label="Scrub storyboard" type="range" min="0" max={total} step="0.01" disabled={frames.length < 2 || !total}
+        <input aria-label="Scrub storyboard" type="range" min="0" max={total} step="0.01" disabled={loading || frames.length < 2 || !total}
           value={time ?? 0} onChange={e => seek(Number(e.target.value))} />
         <span className="sd-mono">
           {time === null ? total.toFixed(1) : <>{time.toFixed(1)}<span className="sd-story-total"> / {total.toFixed(1)}</span></>}s
         </span>
-        {frame && time === null && <Button label="Update" kind="soft" onClick={() => capture(true)} />}
-        <Button kind="solid" label="Capture" glyph="plus" onClick={() => capture(false)} />
+        {frame && time === null && <Button label="Update" kind="soft" disabled={loading} onClick={() => capture(true)} />}
+        <Button kind="solid" label="Capture" glyph="plus" disabled={loading} onClick={() => capture(false)} />
       </div>
       <div className="sd-story-row">
         <div ref={strip} className="sd-story-strip">
@@ -68,7 +69,7 @@ export function Storyboard({ board, edit, capture, time, playing, play, seek, on
               <span>{String(i + 1).padStart(2, '0')}</span>
             </button>
           ))}
-          {frame && <button type="button" className="sd-story-add" aria-label={time === null ? 'Insert capture after selection' : 'Insert capture at playhead'} onClick={() => capture(false)}>+</button>}
+          {frame && <button type="button" className="sd-story-add" aria-label={time === null ? 'Insert capture after selection' : 'Insert capture at playhead'} disabled={loading} onClick={() => capture(false)}>+</button>}
           {!frame && <div className="sd-story-empty">
             <div aria-hidden="true"><i /><i /><i /></div>
             <span>Pose Astro and capture your first frame.<br />Capture a second pose to animate between them.</span>

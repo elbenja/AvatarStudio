@@ -3,23 +3,13 @@ import type { Pose } from '../../../avatar/puppet/model';
 import type { Board } from '../../../state/storyboard';
 import { loadProject, saveProject } from '../../../state/puppetProject';
 import { Button } from '../../atoms/Button/Button';
+import { readImage } from '../../../state/props';
 import './PuppetFiles.css';
 
 interface Props {
   board: Board;
   home: Pose;
   edit: (board: Board) => void;
-}
-
-async function readSketch(file: File) {
-  const bitmap = await createImageBitmap(file);
-  const scale = Math.min(1, 1600 / Math.max(bitmap.width, bitmap.height));
-  const canvas = document.createElement('canvas');
-  canvas.width = Math.max(1, Math.round(bitmap.width * scale));
-  canvas.height = Math.max(1, Math.round(bitmap.height * scale));
-  canvas.getContext('2d')!.drawImage(bitmap, 0, 0, canvas.width, canvas.height);
-  bitmap.close();
-  return canvas.toDataURL('image/webp', 0.88);
 }
 
 export function PuppetFiles({ board, home, edit }: Props) {
@@ -34,7 +24,7 @@ export function PuppetFiles({ board, home, edit }: Props) {
     setError('');
     try {
       if (isProject) edit(loadProject(await file.text(), home));
-      else edit({ ...board, reference: { image: await readSketch(file), opacity: 40 } });
+      else edit({ ...board, reference: { image: await readImage(file), opacity: 40 } });
       panel.current?.hidePopover();
     } catch {
       setError(isProject ? 'Choose a valid Astro .puppet file.' : 'Choose a PNG, JPEG or WebP image.');

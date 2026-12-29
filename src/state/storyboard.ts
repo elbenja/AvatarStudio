@@ -10,7 +10,9 @@ export interface Frame {
   seconds: number;
   ease: 'Linear' | 'Smooth' | 'Cut';
 }
+export interface CanvasSettings { width?: number; height?: number; color: string }
 export interface Board {
+  canvas?: CanvasSettings;
   reference?: Reference;
   draft: Pose;
   frames: Frame[];
@@ -51,8 +53,19 @@ function between(a: Pose, b: Pose, t: number): Pose {
     const from = a.pins[key], to = b.pins[key];
     if (from && to) pins[key] = vector(from, to).toArray();
   }
+  // Match by identity. New, removed or replaced content switches like expressions.
+  const closest = t < 0.5 ? a : b;
+  const props = closest.props?.map(prop => {
+    const from = a.props?.find(p => p.id === prop.id);
+    const to = b.props?.find(p => p.id === prop.id);
+    if (!from || !to) return prop;
+    return {
+      ...prop, position: vector(from.position, to.position).toArray(), scale: mix(from.scale, to.scale),
+      rotation: new Quaternion(...from.rotation).slerp(new Quaternion(...to.rotation), t).toArray(),
+    };
+  });
   return {
-    ...(t < 0.5 ? a : b), pins, rotations, eye: eye.toArray(), target: target.toArray(),
+    ...closest, props, pins, rotations, eye: eye.toArray(), target: target.toArray(),
     position: vector(a.position, b.position).toArray(), scale: mix(a.scale, b.scale),
     lengths: a.lengths.map((length, i) => mix(length, b.lengths[i])),
   };

@@ -1,5 +1,6 @@
 import { expect, it } from 'vitest';
 import { duration, insertPreview, onionPoses, sample, type Frame } from './storyboard';
+import type { SceneProp } from './props';
 import type { Pose } from '../avatar/puppet/model';
 
 function frame(x: number): Frame {
@@ -87,4 +88,38 @@ it('uses both immediate neighbours for onion skinning and never wraps at either 
   expect(onionPoses(board, { ...on, next: 0 })).toEqual({ previous: frames[0].pose });
   expect(onionPoses(board, { ...on, enabled: false })).toEqual({});
   expect(onionPoses({ ...board, frames: [frame(0)], index: 0 }, on)).toEqual({});
+});
+
+it('animates props by ID, preserving independent transforms and the scrubbed composition', () => {
+  const frames = [frame(0), frame(1)];
+  const screen: SceneProp = { id: 's', kind: 'Screen', text: 'Work', color: '#3355aa', position: [0, 1, 0],
+    rotation: [0, 0, 0, 1], scale: 1 };
+  frames[0].pose.props = [structuredClone(screen)];
+  frames[1].pose.props = [{ ...screen, id: 't', kind: 'Text' },
+    { ...screen, position: [2, 1, -2], rotation: [0, 1, 0, 0], scale: 2 }];
+  expect(sample(frames, 1.25).props?.map(p => p.id)).toEqual(['s']);
+  const middle = sample(frames, 2);
+  expect(middle.props?.map(p => p.id)).toEqual(['t', 's']);
+  const prop = middle.props!.find(p => p.id === 's')!;
+  expect(prop.position).toEqual([1, 1, -1]);
+  expect(prop.scale).toBe(1.5);
+  expect(prop.rotation[1]).toBeCloseTo(Math.SQRT1_2);
+  expect(insertPreview(frames, 2, middle, 'thumb').frames[1].pose.props).toEqual(middle.props);
+  expect(frames[0].pose.props).toEqual([screen]);
+});
+
+it('shares image assets across props and references and validates composition data', async () => {
+  const { saveProject, loadProject } = await import('./puppetProject');
+  const f = frame(0);
+  f.image = 'data:image/png;base64,YQ==';
+  const image = 'data:image/webp;base64,YmM=';
+  f.pose.props = [{ id: 'a', kind: 'Image', image, position: [1, 2, 3], rotation: [0, 0, 0, 1], scale: 1 }];
+  const board = { draft: f.pose, frames: [f], index: 0, reference: { image, opacity: 50 },
+    canvas: { width: 1200, height: 800, color: '#ddeeff' } };
+  const text = saveProject(board);
+  expect(text.match(/YmM=/g)).toHaveLength(1);
+  expect(loadProject(text, f.pose)).toEqual(board);
+  for (const invalid of [text.replace('1200', '0'), text.replace('Image', 'Other'), text.replace('"asset":0', '"asset":99')]) {
+    expect(() => loadProject(invalid, f.pose)).toThrow();
+  }
 });

@@ -1,5 +1,5 @@
 .sd-inspector { background: var(--sd-surface); height: 100%; overflow-y: auto; border-left: 1px solid var(--sd-line-strong); }
-.sd-inspector section { display: grid; gap: 14px; padding: 20px; }
+.sd-inspector section { display: grid; grid-template-columns: minmax(0, 1fr); gap: 14px; padding: 20px; }
 .sd-inspector section + section { border-top: 1px solid var(--sd-line); }
 .sd-inspector-title, .sd-inspector label, .sd-inspector-actions, .sd-axes { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
 .sd-inspector-title img { width: 38px; height: 38px; background: var(--sd-well); border-radius: var(--sd-r-ctl); }
@@ -13,12 +13,6 @@
 .sd-inspector label > :is(select, input[type=number], input[type=range]) { width: 56%; }
 .sd-inspector select:hover, .sd-inspector input[type=number]:hover { background: var(--sd-well-hover); }
 .sd-inspector input[type=number] { font-size: var(--sd-text-sm); font-variant-numeric: tabular-nums; }
-.sd-axes { margin-top: 6px; gap: 6px; }
-.sd-axes label { width: 0; flex: 1; gap: 3px; padding: 0 0 0 8px; font-size: var(--sd-text-xs); }
-.sd-axes label > input[type=number] { width: 0; flex: 1; padding: 0 0 0 3px; }
-.sd-axes b { color: var(--sd-alert); font-weight: 600; }
-.sd-axes label:nth-child(2) b { color: var(--sd-go); }
-.sd-axes label:nth-child(3) b { color: var(--sd-blue); }
 .sd-inspector input[role=switch] { appearance: none; margin: 0; width: 34px; height: 20px; border-radius: var(--sd-r-pill); background: var(--sd-line-strong); padding: 3px; cursor: pointer; }
 .sd-inspector input[role=switch]:checked { background: var(--sd-blue); }
 .sd-inspector input[role=switch]::after { content: ''; display: block; width: 14px; height: 14px; border-radius: 50%; background: var(--sd-surface); box-shadow: var(--sd-shadow-pill); }

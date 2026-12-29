@@ -1,7 +1,9 @@
 /// <reference path="../virtual.d.ts" />
 import { Color, Group, MathUtils, Mesh, MeshMatcapMaterial, Quaternion, Vector3 } from 'three';
 import { boot, ui } from 'virtual:avatar/puppet-astro';
+import type { SceneProp } from '../../state/props';
 import type { AvatarApi } from '../types';
+import { createProps } from './props';
 import { bootPivot, limb, solve, stretchLimb, type Bones, type Limb } from './rig';
 
 interface Astro {
@@ -35,6 +37,7 @@ export const world = (node: Group) => node.getWorldPosition(new Vector3());
 export type XYZ = [number, number, number];
 export type Rotation = [number, number, number, number];
 export interface Pose {
+  props?: SceneProp[];
   position: XYZ;
   scale: number;
   rotations: Record<Joint, Rotation>;
@@ -71,6 +74,7 @@ export function createModel(box: HTMLElement) {
   const api = host.api, model = host.model;
   const { camera, controls, renderer, scene } = api;
   const { rig, hips, chest, head, arms, legs } = model;
+  const props = createProps(scene);
   const limbs = [...arms.map(a => limb(a, true)), ...legs.map(l => limb(l, false))];
   const boots = limbs.slice(2).map(bootPivot);
   const nodes = { body: rig, hips, torso: chest, head } as Record<Joint, Group>;
@@ -99,6 +103,7 @@ export function createModel(box: HTMLElement) {
     const rotations = {} as Pose['rotations'];
     for (const k of joints) rotations[k] = nodes[k].quaternion.toArray();
     return {
+      props: props.snapshot(),
       position: rig.position.toArray(), scale: rig.scale.x, rotations,
       lengths: limbs.map(l => -l.lower.position.y / l.a),
       pins: { ...pins }, stretch, emotion,
@@ -198,7 +203,15 @@ export function createModel(box: HTMLElement) {
   }
 
   return {
-    api, home, nodes, snapshot, restore, move, hold, preset, draw, drawOnions,
+    api, home, nodes, snapshot, props, move, hold, preset, draw, drawOnions,
+    restore(pose: Pose) {
+      restore(pose);
+      props.restore(pose.props);
+    },
+    background(color: string) {
+      host.bg = color;
+      scene.background = new Color(color);
+    },
     fit: model.fit,
     setEmotion(name: string) { emotion = name; },
     setScale(value: number) { rig.scale.setScalar(MathUtils.clamp(value, 0.1, 5)); hold(); },
@@ -232,6 +245,7 @@ export function createModel(box: HTMLElement) {
       stretchLimb(limbs[opposite], -limbs[i].lower.position.y / limbs[i].a);
     },
     dispose() {
+      props.restore();
       controls.dispose();
       model.dispose();
       onionMaterial.dispose();

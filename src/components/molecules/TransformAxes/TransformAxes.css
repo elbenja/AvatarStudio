@@ -1,0 +1,6 @@
+.sd-axes { margin-top: 6px; gap: 6px; }
+.sd-axes label { width: 0; flex: 1; gap: 3px; padding: 0 0 0 8px; font-size: var(--sd-text-xs); }
+.sd-axes label > input[type=number] { width: 0; flex: 1; padding: 0 0 0 3px; }
+.sd-axes b { color: var(--sd-alert); font-weight: 600; }
+.sd-axes label:nth-child(2) b { color: var(--sd-go); }
+.sd-axes label:nth-child(3) b { color: var(--sd-blue); }

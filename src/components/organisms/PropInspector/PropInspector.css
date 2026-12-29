@@ -1,0 +1,4 @@
+.sd-prop-add { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 5px; }
+.sd-inspector .sd-prop-add .sd-btn { background: var(--sd-well); font-size: var(--sd-text-sm); padding: 0; border-radius: var(--sd-r-tip); }
+.sd-inspector .sd-prop-add .sd-btn:hover { background: var(--sd-well-hover); }
+.sd-inspector input[type=text] { width: 100%; min-width: 0; height: 34px; padding: 0 10px; border: none; background: var(--sd-well); border-radius: var(--sd-r-tip); }

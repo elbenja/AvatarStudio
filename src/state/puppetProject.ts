@@ -1,18 +1,21 @@
 import type { Pose } from '../avatar/puppet/model';
 import { EMOTIONS } from '../avatar/characters';
+import { kinds } from './props';
 import type { Board, Reference } from './storyboard';
 
-// Shared sketches are stored once, even if every capture uses the same one.
+// Sketches and prop images share a single asset table across all captures.
 export function saveProject(board: Board) {
   const assets: string[] = [];
-  const encode = (ref?: Reference) => {
-    if (!ref) return;
-    if (!assets.includes(ref.image)) assets.push(ref.image);
-    return { asset: assets.indexOf(ref.image), opacity: ref.opacity };
-  };
+  function asset(url: string) {
+    if (!assets.includes(url)) assets.push(url);
+    return assets.indexOf(url);
+  }
+  const encode = (ref?: Reference) => ref && { asset: asset(ref.image), opacity: ref.opacity };
+  const pose = (p: Pose) => ({ ...p, props: p.props?.map(prop => 'image' in prop && prop.image
+    ? { ...prop, image: undefined, asset: asset(prop.image) } : prop) });
   const reference = encode(board.reference);
-  const frames = board.frames.map(f => ({ ...f, reference: encode(f.reference) }));
-  return JSON.stringify({ version: 1, character: 'astronaut', assets, ...board, frames, reference });
+  const frames = board.frames.map(f => ({ ...f, pose: pose(f.pose), reference: encode(f.reference) }));
+  return JSON.stringify({ version: 1, character: 'astronaut', assets, ...board, draft: pose(board.draft), frames, reference });
 }
 
 function check(valid: boolean) {
@@ -21,7 +24,31 @@ function check(valid: boolean) {
 function tuple(values: number[], length: number) {
   return Array.isArray(values) && values.length === length && values.every(Number.isFinite);
 }
-function checkPose(pose: Pose, home: Pose) {
+const color = (value: string) => typeof value === 'string' && /^#[0-9a-f]{6}$/i.test(value);
+
+function decodePose(pose: Pose, home: Pose, assets: string[]) {
+  if (pose.props !== undefined) {
+    check(Array.isArray(pose.props));
+    const ids = new Set<string>();
+    for (const p of pose.props) {
+      check(typeof p.id === 'string' && !!p.id && !ids.has(p.id) && kinds.includes(p.kind));
+      ids.add(p.id);
+      check(tuple(p.position, 3) && tuple(p.rotation, 4) && Math.abs(Math.hypot(...p.rotation) - 1) < 0.001);
+      check(Number.isFinite(p.scale) && p.scale >= 0.01 && p.scale <= 20);
+      if (p.kind !== 'Image') check(color(p.color));
+      if (p.kind === 'Screen' || p.kind === 'Modal' || p.kind === 'Text') check(typeof p.text === 'string');
+      else check(!('text' in p));
+      check(!('image' in p));
+      if (p.kind === 'Image' || 'asset' in p) {
+        check(p.kind === 'Image' || p.kind === 'Screen' || p.kind === 'Modal');
+        const stored = p as { asset?: number; image?: string };
+        const index = stored.asset!;
+        check(Number.isInteger(index) && image(assets[index]));
+        stored.image = assets[index];
+        delete stored.asset;
+      }
+    }
+  }
   check(tuple(pose.position, 3) && tuple(pose.eye, 3) && tuple(pose.target, 3));
   check(Number.isFinite(pose.scale) && pose.scale >= 0.1 && pose.scale <= 5);
   check(tuple(pose.lengths, 4) && pose.lengths.every(n => n >= 0.99999 && n <= 3.00001));
@@ -44,14 +71,22 @@ export function loadProject(text: string, home: Pose): Board {
     check(image(url) && Number.isFinite(ref.opacity) && ref.opacity >= 0 && ref.opacity <= 100);
     return { image: url, opacity: ref.opacity };
   };
-  checkPose(data.draft, home);
+  if (data.canvas !== undefined) {
+    const { width, height, color: bg } = data.canvas;
+    check(color(bg));
+    if (width !== undefined || height !== undefined) {
+      check([width, height].every(n => Number.isInteger(n) && n >= 1 && n <= 8192));
+      check(width / height >= 0.1 && width / height <= 10);
+    }
+  }
+  decodePose(data.draft, home, data.assets);
   check(Array.isArray(data.frames) && Number.isInteger(data.index));
   check(data.frames.length ? data.index >= 0 && data.index < data.frames.length : data.index === -1);
   for (const f of data.frames) {
-    checkPose(f.pose, home);
+    decodePose(f.pose, home, data.assets);
     check(image(f.image) && ['Linear', 'Smooth', 'Cut'].includes(f.ease));
     check([f.hold, f.seconds].every(n => Number.isFinite(n) && n >= 0 && n <= 120));
     f.reference = decode(f.reference);
   }
-  return { draft: data.draft, frames: data.frames, index: data.index, reference: decode(data.reference) };
+  return { canvas: data.canvas, draft: data.draft, frames: data.frames, index: data.index, reference: decode(data.reference) };
 }

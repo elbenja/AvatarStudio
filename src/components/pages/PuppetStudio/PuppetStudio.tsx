@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useRef, useState, type CSSProperties } from 'react';
 import { Logo } from '../../molecules/Logo/Logo';
 import { createEditor, type Editor, type Inspection, type Tool } from '../../../avatar/puppet/editor';
 import { chains, movable, names, type Joint, type OnionLayer, type Pose } from '../../../avatar/puppet/model';
@@ -7,12 +7,15 @@ import { loadProject, saveProject } from '../../../state/puppetProject';
 import { PuppetFiles } from '../../molecules/PuppetFiles/PuppetFiles';
 import { Button } from '../../atoms/Button/Button';
 import { OrbitLoader } from '../../atoms/OrbitLoader/OrbitLoader';
+import { FrameInspector, type Guides } from '../../organisms/FrameInspector/FrameInspector';
+import { PropInspector } from '../../organisms/PropInspector/PropInspector';
 import { PoseInspector } from '../../organisms/PoseInspector/PoseInspector';
 import { Storyboard } from '../../organisms/Storyboard/Storyboard';
 import './PuppetStudio.css';
 
 const handles: Joint[] = ['head', 'body', ...chains.flatMap(([, middle, end]) => [middle, end])];
 const tools = { Pose: 'idle', Move: 'turn', Rotate: 'curve', View: 'image' } as const;
+const panels = ['Astro', 'Props', 'Frame'] as const;
 const storage = 'sd-puppet-astro-v1';
 
 export function PuppetStudio() {
@@ -24,6 +27,10 @@ export function PuppetStudio() {
   const [tool, setTool] = useState<Tool>('Pose');
   const [locked, setLock] = useState(false);
   const [open, setOpen] = useState(false);
+  const [panel, setPanel] = useState<typeof panels[number]>('Astro');
+  const [propId, setPropId] = useState('');
+  const [loading, setLoading] = useState(false);
+  const [guides, setGuides] = useState<Guides>({ 'Rule of thirds': false, 'Center lines': false, 'Safe area': false });
   const [onion, setOnion] = useState<OnionSettings>({ enabled: false, previous: 30, next: 30 });
   const previousCanvas = useRef<HTMLCanvasElement>(null);
   const nextCanvas = useRef<HTMLCanvasElement>(null);
@@ -36,6 +43,20 @@ export function PuppetStudio() {
   const preview = time !== null;
   const { previous, next } = board && !preview ? onionPoses(board, onion) : {};
 
+  const canvas = board?.canvas ?? { color: '#eef0f3' };
+  const ratio = canvas.width && canvas.height ? canvas.width / canvas.height : undefined;
+  const props = info?.pose.props ?? [];
+  const prop = props.find(p => p.id === propId) ?? props[0];
+  const activeId = panel === 'Props' ? prop?.id ?? '' : undefined;
+
+  function changePanel(next: typeof panels[number]) {
+    setPanel(next);
+    setTool(next === 'Astro' ? 'Pose' : next === 'Props' && props.length ? 'Move' : 'View');
+  }
+  function pick(id: string) {
+    setPropId(id);
+    setTool('Move');
+  }
   function seek(seconds: number | null) {
     setPlaying(false);
     setTime(seconds);
@@ -65,7 +86,7 @@ export function PuppetStudio() {
         }, (draft: Pose) => {
           const prior = current.current;
           if (prior && JSON.stringify(draft) !== JSON.stringify(prior.draft)) edit({ ...prior, draft });
-        });
+        }, pick);
         setEditor(instance);
         let initial: Board = { draft: instance.model.home, frames: [], index: -1 };
         try {
@@ -91,11 +112,26 @@ export function PuppetStudio() {
       setSaved(true);
     } catch { setSaved(false); }
   }, [board]);
-  useEffect(() => { editor?.configure(joint, tool, locked, preview); }, [editor, joint, tool, locked, preview]);
+  useEffect(() => {
+    editor?.configure(joint, tool, locked, preview, activeId);
+  }, [editor, joint, tool, locked, preview, activeId]);
+  useEffect(() => {
+    if (!editor || !board) return;
+    setError('');
+    editor.model.background(canvas.color);
+    const pending = editor.model.props.prepare(board);
+    setLoading(!!pending);
+    if (!pending) return;
+    let live = true;
+    pending.then(() => { if (live) setLoading(false); }, () => {
+      if (live) { setLoading(false); setError('A prop image could not be loaded. Replace it in Props.'); }
+    });
+    return () => { live = false; };
+  }, [editor, board, canvas.color]);
   useEffect(() => {
     if (!editor || !board) return;
     editor.restore(time === null ? board.draft : sample(board.frames, time));
-  }, [editor, board, time]);
+  }, [editor, board, time, loading]);
   useEffect(() => {
     if (!editor || !box.current || (!previous && !next)) return;
     const layers: OnionLayer[] = [];
@@ -123,7 +159,7 @@ export function PuppetStudio() {
   useEffect(() => {
     function key(e: KeyboardEvent) {
       if (e.target instanceof HTMLInputElement || e.target instanceof HTMLSelectElement) return;
-      if (e.key === 'Escape' && !document.querySelector(':popover-open')) { seek(null); setOpen(false); setTool('Pose'); }
+      if (e.key === 'Escape' && !document.querySelector(':popover-open')) { seek(null); setOpen(false); changePanel('Astro'); }
       if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 'z') {
         e.preventDefault();
         history(e.shiftKey);
@@ -138,7 +174,7 @@ export function PuppetStudio() {
     if (time !== null) {
       // Apply the exact scrub time, including any pin corrections, before copying the pose.
       editor.restore(sample(board.frames, time));
-      edit(insertPreview(board.frames, time, editor.model.snapshot(), editor.image(true)));
+      edit({ ...board, ...insertPreview(board.frames, time, editor.model.snapshot(), editor.image(true)) });
       return;
     }
     const frames = board.frames.slice();
@@ -170,25 +206,36 @@ export function PuppetStudio() {
               strokeWidth="1.7" style={{ transform: redo ? 'scaleX(-1)' : '' }}><path d="M9 5 4 10l5 5M4 10h10a6 6 0 0 1 6 6v2"/></svg>
           </button>)}
         </div>
-        <Button label="Export PNG" glyph="download" kind="soft" disabled={!ready} onClick={exportImage} />
+        <Button label="Export PNG" glyph="download" kind="soft" disabled={!ready || loading} onClick={exportImage} />
       </header>
       <div className={'sd-puppet-work' + (preview ? ' sd-puppet-work--preview' : '') + (open ? ' sd-puppet-work--open' : '')}>
-        <div className="sd-puppet-stage" ref={box} aria-label="Astro posing viewport">
-          {!editor && !error && <OrbitLoader on />}
-          {error && <p role="alert">{error}</p>}
-          {board?.reference && !preview &&
-            <img className="sd-puppet-ghost" alt="" src={board.reference.image} style={{ opacity: board.reference.opacity / 100, objectFit: 'contain' }} />}
-          {previous && <canvas className="sd-puppet-onion sd-puppet-onion--previous" ref={previousCanvas} aria-hidden="true" style={{ opacity: onion.previous / 100 }} />}
-          {next && <canvas className="sd-puppet-onion sd-puppet-onion--next" ref={nextCanvas} aria-hidden="true" style={{ opacity: onion.next / 100 }} />}
-          <div hidden={!ready || preview || tool !== 'Pose'}>
-            {handles.map(key => <button key={key} data-joint={key} aria-label={names[key]} title={names[key]}
-              aria-pressed={joint === key} className={info?.pose.pins[key] ? 'sd-pinned' : ''}
-              onPointerDown={() => select(key)} onClick={() => select(key)} />)}
+        <div className="sd-puppet-stage">
+          <div className="sd-puppet-viewport" ref={box} aria-label="Astro posing viewport"
+            style={ratio ? { '--ratio': ratio } as CSSProperties : undefined}>
+            {!editor && !error && <OrbitLoader on />}
+            {error && <p role="alert">{error}</p>}
+            {board?.reference && !preview &&
+              <img className="sd-puppet-ghost" alt="" src={board.reference.image} style={{ opacity: board.reference.opacity / 100, objectFit: 'contain' }} />}
+            {previous && <canvas className="sd-puppet-onion sd-puppet-onion--previous" ref={previousCanvas} aria-hidden="true" style={{ opacity: onion.previous / 100 }} />}
+            {next && <canvas className="sd-puppet-onion sd-puppet-onion--next" ref={nextCanvas} aria-hidden="true" style={{ opacity: onion.next / 100 }} />}
+            {!preview && guides['Rule of thirds'] && <div className="sd-frame-guides" />}
+            {!preview && guides['Center lines'] && <div className="sd-frame-guides sd-frame-guides--center" />}
+            {!preview && guides['Safe area'] && <div className="sd-frame-safe" />}
+            <div hidden={!ready || preview || tool !== 'Pose'}>
+              {handles.map(key => <button key={key} data-joint={key} aria-label={names[key]} title={names[key]}
+                aria-pressed={joint === key} className={info?.pose.pins[key] ? 'sd-pinned' : ''}
+                onPointerDown={() => select(key)} onClick={() => select(key)} />)}
+            </div>
           </div>
           {ready && !preview && <>
             <div className="sd-puppet-tools" role="group" aria-label="Tools">
               {(Object.keys(tools) as Tool[]).map(t => <Button key={t} label={t} glyph={tools[t]} kind="quiet"
-                pressed={tool === t} onClick={() => { if (t === 'Move' && !movable(joint)) select('body'); setTool(t); }} />)}
+                pressed={tool === t} disabled={panel === 'Props' && !prop && (t === 'Move' || t === 'Rotate')}
+                onClick={() => {
+                  if (t === 'Pose' || (panel === 'Frame' && t !== 'View')) setPanel('Astro');
+                  if (t === 'Move' && panel !== 'Props' && !movable(joint)) select('body');
+                  setTool(t);
+                }} />)}
             </div>
             <Button className="sd-puppet-toggle" kind="float" label={open ? 'Close' : 'Inspector'} pressed={open}
               aria-expanded={open} onClick={() => setOpen(!open)} />
@@ -202,10 +249,19 @@ export function PuppetStudio() {
             <span className="sd-puppet-hint">{locked ? 'Camera locked' : 'Drag to orbit · Right-drag to pan · Scroll to zoom'}</span>
           </>}
         </div>
-        {ready && !preview && <PoseInspector editor={editor} info={info} joint={joint}
-          select={key => { select(key); if (tool === 'Move' && !movable(key)) setTool('Rotate'); }} />}
+        {ready && !preview && <aside className="sd-inspector" aria-label="Inspector">
+          <div className="sd-inspector-tabs" role="group" aria-label="Inspector panels">
+            {panels.map(name => <Button key={name} label={name} kind="quiet" pressed={panel === name}
+              onClick={e => { changePanel(name); e.currentTarget.closest('aside')!.scrollTop = 0; }} />)}
+          </div>
+          {panel === 'Astro' && <PoseInspector editor={editor} info={info} joint={joint}
+            select={key => { select(key); if (tool === 'Move' && !movable(key)) setTool('Rotate'); }} />}
+          {panel === 'Props' && <PropInspector editor={editor} props={props} selected={prop} select={pick} />}
+          {panel === 'Frame' && <FrameInspector canvas={canvas} change={canvas => edit({ ...board, canvas })}
+            visible={guides} toggle={setGuides} />}
+        </aside>}
       </div>
-      {board && <Storyboard board={board} edit={edit} capture={capture} time={time} playing={playing}
+      {board && <Storyboard board={board} edit={edit} capture={capture} loading={loading} time={time} playing={playing}
         seek={seek} onion={onion} onOnion={setOnion}
         play={() => {
           if (!playing && (time === null || time >= duration(board.frames))) setTime(0);

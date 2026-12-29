@@ -1,0 +1,9 @@
+.sd-frame-size { display: flex; gap: 12px; }
+.sd-frame-size label { flex: 1; }
+.sd-frame-size label input[type=number] { flex: 1; min-width: 0; }
+.sd-frame-guides { position: absolute; inset: 0; pointer-events: none; color: var(--sd-blue); opacity: 0.7; }
+.sd-frame-guides::before, .sd-frame-guides::after { content: ''; position: absolute; border: solid currentColor; border-width: 0 1px; inset: 0 33.333%; }
+.sd-frame-guides::after { border-width: 1px 0; inset: 33.333% 0; }
+.sd-frame-guides--center::before { inset: 0 50% 0 auto; border-width: 0 1px 0 0; }
+.sd-frame-guides--center::after { inset: 50% 0 auto; border-width: 1px 0 0; }
+.sd-frame-safe { position: absolute; inset: 5%; border: 1px dashed var(--sd-blue); pointer-events: none; }

@@ -6,7 +6,7 @@ export type Tool = 'Pose' | 'Move' | 'Rotate' | 'View';
 export type Editor = ReturnType<typeof createEditor>;
 export type Inspection = ReturnType<Editor['inspect']>;
 
-export function createEditor(box: HTMLElement, changed: () => void, commit: (pose: Pose) => void) {
+export function createEditor(box: HTMLElement, changed: () => void, commit: (pose: Pose) => void, pick: (id: string) => void) {
   const model = createModel(box);
   const { renderer, camera, scene, controls } = model.api;
   const canvas = renderer.domElement;
@@ -15,6 +15,7 @@ export function createEditor(box: HTMLElement, changed: () => void, commit: (pos
   scene.add(helper, proxy);
   transform.setSize(0.72);
   let selected: Joint = 'body', tool: Tool = 'Pose', locked = false, preview = false;
+  let propId: string | undefined;
   let pending = 0, restoring = false;
   const handles = Array.from(box.querySelectorAll<HTMLButtonElement>('[data-joint]'));
   const point = new Vector3();
@@ -41,8 +42,13 @@ export function createEditor(box: HTMLElement, changed: () => void, commit: (pos
   function sync() {
     controls.enabled = !locked && !preview && !transform.dragging;
     const key = movable(selected) ? selected : 'body';
-    if (preview || tool === 'Pose' || tool === 'View') transform.detach();
-    else if (tool === 'Rotate') {
+    const prop = propId && model.props.get(propId);
+    if (preview || tool === 'Pose' || tool === 'View' || (propId !== undefined && !prop)) transform.detach();
+    else if (prop) {
+      transform.setMode(tool === 'Rotate' ? 'rotate' : 'translate');
+      transform.setSpace(tool === 'Rotate' ? 'local' : 'world');
+      transform.attach(prop);
+    } else if (tool === 'Rotate') {
       transform.setMode('rotate');
       transform.setSpace('local');
       transform.attach(model.nodes[selected]);
@@ -67,8 +73,10 @@ export function createEditor(box: HTMLElement, changed: () => void, commit: (pos
   transform.addEventListener('change', request);
   transform.addEventListener('mouseDown', () => { controls.enabled = false; });
   transform.addEventListener('objectChange', () => {
-    if (tool === 'Move') model.move(movable(selected) ? selected : 'body', proxy.position);
-    else model.hold();
+    if (propId === undefined) {
+      if (tool === 'Move') model.move(movable(selected) ? selected : 'body', proxy.position);
+      else model.hold();
+    }
     request();
     changed();
   });
@@ -83,6 +91,17 @@ export function createEditor(box: HTMLElement, changed: () => void, commit: (pos
     return ray.ray.intersectPlane(plane, new Vector3());
   }
   const events = new AbortController();
+  let down: Vector2 | undefined;
+  canvas.addEventListener('pointerdown', e => {
+    down = propId !== undefined && !preview && !transform.dragging && e.button === 0
+      ? new Vector2(e.clientX, e.clientY) : undefined;
+  }, { signal: events.signal });
+  canvas.addEventListener('pointerup', e => {
+    if (!down || down.distanceTo(new Vector2(e.clientX, e.clientY)) > 4) return;
+    hit(e.clientX, e.clientY);
+    const first = ray.intersectObjects(model.props.objects(), false)[0];
+    if (first) pick(first.object.name);
+  }, { signal: events.signal });
   for (const button of handles) {
     const joint = button.dataset.joint as Joint;
     button.addEventListener('pointerdown', e => {
@@ -131,7 +150,8 @@ export function createEditor(box: HTMLElement, changed: () => void, commit: (pos
         pose: model.snapshot(),
       };
     },
-    configure(joint: Joint, next: Tool, lock: boolean, playing: boolean) {
+    configure(joint: Joint, next: Tool, lock: boolean, playing: boolean, id?: string) {
+      propId = id;
       selected = joint;
       tool = next;
       locked = lock;
@@ -156,6 +176,18 @@ export function createEditor(box: HTMLElement, changed: () => void, commit: (pos
       }
       finish();
     },
+    placement(index: number) {
+      const distance = controls.target.distanceTo(camera.position);
+      const height = 2 * distance * Math.tan(MathUtils.degToRad(camera.fov / 2));
+      const width = height * camera.aspect;
+      const scale = Math.min(height / 4.65, width / 6.8);
+      const offset = new Vector3((index % 2 ? -1 : 1) * width * 0.24, 0, (index % 5) * 0.1)
+        .applyQuaternion(camera.quaternion);
+      return {
+        position: controls.target.clone().add(offset).toArray(),
+        rotation: camera.quaternion.toArray(), scale: MathUtils.clamp(scale, 0.01, 20),
+      };
+    },
     view(name: string) {
       const home = model.home;
       if (name === 'Reset') {
@@ -177,8 +209,9 @@ export function createEditor(box: HTMLElement, changed: () => void, commit: (pos
       request();
       if (!thumb) return canvas.toDataURL('image/png');
       const still = document.createElement('canvas');
-      still.width = 240;
-      still.height = Math.round(240 * canvas.height / canvas.width);
+      const scale = 240 / Math.max(canvas.width, canvas.height);
+      still.width = Math.max(1, Math.round(scale * canvas.width));
+      still.height = Math.max(1, Math.round(scale * canvas.height));
       still.getContext('2d')!.drawImage(canvas, 0, 0, still.width, still.height);
       return still.toDataURL('image/webp', 0.8);
     },
