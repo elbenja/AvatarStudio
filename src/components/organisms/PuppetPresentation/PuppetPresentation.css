@@ -1,0 +1,16 @@
+.sd-puppet.sd-puppet--present { position: fixed; inset: 0; grid-template-rows: minmax(0, 1fr) auto; background: var(--sd-surface); }
+.sd-puppet.sd-puppet--present .sd-puppet-work { grid-template-columns: 1fr; }
+.sd-puppet.sd-puppet--present .sd-puppet-stage { left: 0; background: var(--sd-ink); }
+.sd-presentation-advance { position: absolute; inset: 0; bottom: calc(var(--sd-hit) + 16px); background: transparent; border: 0; padding: 0; }
+.sd-presentation-advance:focus-visible { outline-offset: -3px; }
+.sd-presentation-bar { display: flex; gap: 8px; padding: 8px 16px; align-items: center; position: relative; }
+.sd-presentation-bar:focus { outline: none; }
+.sd-presentation-bar .sd-btn { min-width: var(--sd-hit); height: var(--sd-hit); }
+.sd-presentation-bar .sd-btn[aria-pressed=true] { background: var(--sd-ink); color: var(--sd-ink-inverse); }
+.sd-presentation-bar strong { margin-right: auto; text-overflow: ellipsis; overflow: hidden; white-space: nowrap; }
+.sd-presentation-bar p { position: absolute; bottom: 100%; left: 50%; transform: translateX(-50%); width: min(520px, 94vw); margin: 0 0 12px; padding: 16px; border-radius: var(--sd-r-card); line-height: 1.5; background: var(--sd-surface); box-shadow: var(--sd-shadow-float); white-space: pre-wrap; overflow-wrap: anywhere; max-height: 40vh; overflow: auto; }
+@media (max-width: 640px) {
+  .sd-presentation-bar { justify-content: center; gap: 4px; padding: 8px 4px; }
+  .sd-presentation-bar .sd-btn { padding: 0 7px; }
+  .sd-presentation-bar strong { display: none; }
+}

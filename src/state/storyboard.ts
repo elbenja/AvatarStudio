@@ -3,6 +3,7 @@ import type { Joint, Pose, XYZ } from '../avatar/puppet/model';
 
 export interface Reference { image: string; opacity: number }
 export interface Frame {
+  note?: string;
   reference?: Reference;
   pose: Pose;
   image: string;
@@ -72,7 +73,7 @@ function between(a: Pose, b: Pose, t: number): Pose {
 }
 
 // Playback and insertion must agree about which side of a cut owns the playhead.
-function locate(frames: Frame[], time: number) {
+export function locate(frames: Frame[], time: number) {
   for (const [index, frame] of frames.entries()) {
     const span = frame.hold + gap(frame);
     if (time < span || index === frames.length - 1) {
@@ -93,7 +94,7 @@ export function sample(frames: Frame[], time: number): Pose {
 export function insertPreview(frames: Frame[], time: number, pose: Pose, image: string): Board {
   const { index, frame, elapsed } = locate(frames, time);
   const next = frames.slice();
-  const captured = { ...frame, pose, image };
+  const captured = { ...frame, note: undefined, pose, image };
   if (elapsed < frame.hold || index === frames.length - 1) {
     const hold = Math.min(elapsed, frame.hold);
     next[index] = { ...frame, hold, seconds: 0, ease: 'Cut' };

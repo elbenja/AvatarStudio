@@ -201,6 +201,22 @@ export function createEditor(box: HTMLElement, changed: () => void, commit: (pos
       controls.update();
       finish();
     },
+    // Render saved poses independently of the unsaved draft and DOM overlays.
+    still(pose: Pose) {
+      const draft = model.snapshot();
+      restoring = true;
+      helper.visible = false;
+      try {
+        model.restore(pose);
+        model.draw();
+        return canvas.toDataURL('image/jpeg', 0.94);
+      } finally {
+        model.restore(draft);
+        restoring = false;
+        sync();
+        model.draw();
+      }
+    },
     image(thumb = false) {
       const shown = helper.visible;
       helper.visible = false;

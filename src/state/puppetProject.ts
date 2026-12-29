@@ -3,8 +3,25 @@ import { EMOTIONS } from '../avatar/characters';
 import { kinds } from './props';
 import type { Board, Reference } from './storyboard';
 
+export interface Sequence extends Board { name: string }
+export interface Project {
+  name: string;
+  sequences: Sequence[];
+  active: number;
+}
+
+export function createProject(board: Board): Project {
+  return { name: 'Untitled project', sequences: [{ ...board, name: 'Sequence 1' }], active: 0 };
+}
+
+export function updateBoard(project: Project, board: Board): Project {
+  const sequences = project.sequences.slice();
+  sequences[project.active] = { ...board, name: sequences[project.active].name };
+  return { ...project, sequences };
+}
+
 // Sketches and prop images share a single asset table across all captures.
-export function saveProject(board: Board) {
+export function saveProject(project: Project) {
   const assets: string[] = [];
   function asset(url: string) {
     if (!assets.includes(url)) assets.push(url);
@@ -13,9 +30,11 @@ export function saveProject(board: Board) {
   const encode = (ref?: Reference) => ref && { asset: asset(ref.image), opacity: ref.opacity };
   const pose = (p: Pose) => ({ ...p, props: p.props?.map(prop => 'image' in prop && prop.image
     ? { ...prop, image: undefined, asset: asset(prop.image) } : prop) });
-  const reference = encode(board.reference);
-  const frames = board.frames.map(f => ({ ...f, pose: pose(f.pose), reference: encode(f.reference) }));
-  return JSON.stringify({ version: 1, character: 'astronaut', assets, ...board, draft: pose(board.draft), frames, reference });
+  const sequences = project.sequences.map(s => ({
+    ...s, draft: pose(s.draft), reference: encode(s.reference),
+    frames: s.frames.map(f => ({ ...f, pose: pose(f.pose), reference: encode(f.reference) })),
+  }));
+  return JSON.stringify({ version: 2, character: 'astronaut', assets, ...project, sequences });
 }
 
 function check(valid: boolean) {
@@ -62,12 +81,12 @@ function decodePose(pose: Pose, home: Pose, assets: string[]) {
 }
 const image = (url: string) => typeof url === 'string' && /^data:image\/(png|webp|jpeg);base64,/.test(url);
 
-export function loadProject(text: string, home: Pose): Board {
-  const data = JSON.parse(text);
-  check(data.version === 1 && data.character === 'astronaut' && Array.isArray(data.assets));
-  const decode = (ref?: { asset: number; opacity: number }) => {
+function decodeBoard(data: Board, home: Pose, assets: string[]): Board {
+  const decode = (ref?: Reference) => {
     if (!ref) return;
-    const url = data.assets[ref.asset];
+    const asset = 'asset' in ref ? ref.asset : null;
+    if (typeof asset !== 'number' || !Number.isInteger(asset)) throw new Error('Invalid sketch');
+    const url = assets[asset];
     check(image(url) && Number.isFinite(ref.opacity) && ref.opacity >= 0 && ref.opacity <= 100);
     return { image: url, opacity: ref.opacity };
   };
@@ -75,18 +94,33 @@ export function loadProject(text: string, home: Pose): Board {
     const { width, height, color: bg } = data.canvas;
     check(color(bg));
     if (width !== undefined || height !== undefined) {
-      check([width, height].every(n => Number.isInteger(n) && n >= 1 && n <= 8192));
-      check(width / height >= 0.1 && width / height <= 10);
+      check([width, height].every(n => n !== undefined && Number.isInteger(n) && n >= 1 && n <= 8192));
+      check(width! / height! >= 0.1 && width! / height! <= 10);
     }
   }
-  decodePose(data.draft, home, data.assets);
+  decodePose(data.draft, home, assets);
   check(Array.isArray(data.frames) && Number.isInteger(data.index));
   check(data.frames.length ? data.index >= 0 && data.index < data.frames.length : data.index === -1);
   for (const f of data.frames) {
-    decodePose(f.pose, home, data.assets);
+    decodePose(f.pose, home, assets);
+    check(f.note === undefined || (typeof f.note === 'string' && f.note.length <= 240));
     check(image(f.image) && ['Linear', 'Smooth', 'Cut'].includes(f.ease));
     check([f.hold, f.seconds].every(n => Number.isFinite(n) && n >= 0 && n <= 120));
     f.reference = decode(f.reference);
   }
   return { canvas: data.canvas, draft: data.draft, frames: data.frames, index: data.index, reference: decode(data.reference) };
+}
+
+export function loadProject(text: string, home: Pose): Project {
+  const data = JSON.parse(text);
+  check(data.character === 'astronaut' && Array.isArray(data.assets));
+  if (data.version === 1) return createProject(decodeBoard(data, home, data.assets));
+  const named = (name: string) => typeof name === 'string' && !!name.trim() && name.length <= 64;
+  check(data.version === 2 && named(data.name) && Array.isArray(data.sequences));
+  check(Number.isInteger(data.active) && data.active >= 0 && data.active < data.sequences.length);
+  const sequences = data.sequences.map((s: Sequence) => {
+    check(named(s.name));
+    return { ...decodeBoard(s, home, data.assets), name: s.name };
+  });
+  return { name: data.name, active: data.active, sequences };
 }

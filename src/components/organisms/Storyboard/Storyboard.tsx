@@ -66,6 +66,7 @@ export function Storyboard({ board, edit, capture, time, playing, loading, play,
               onDragEnd={() => { dragged.current = -1; }} onDragOver={e => e.preventDefault()}
               onDrop={e => { e.preventDefault(); reorder(dragged.current, i); }}>
               <img src={f.image} alt="" draggable={false} />
+              {f.note && <i aria-label="Has directing note" title={f.note} />}
               <span>{String(i + 1).padStart(2, '0')}</span>
             </button>
           ))}
@@ -88,6 +89,20 @@ export function Storyboard({ board, edit, capture, time, playing, loading, play,
           <div>
             <button type="button" aria-label="Move capture earlier" onClick={() => reorder(index, index - 1)} disabled={index === 0}>←</button>
             <button type="button" aria-label="Move capture later" onClick={() => reorder(index, index + 1)} disabled={index === frames.length - 1}>→</button>
+            <button type="button" popoverTarget="sd-story-note">{frame.note ? 'Edit note' : 'Note'}</button>
+            <div popover="auto" className="sd-story-note" id="sd-story-note" onBeforeToggle={e => {
+              const area = e.currentTarget.querySelector('textarea')!;
+              if (e.newState === 'open') area.value = frame.note ?? '';
+              else {
+                const note = area.value.trim() || undefined;
+                if (note !== frame.note) patch({ note });
+              }
+            }}>
+              <label htmlFor="sd-note">Directing note · {String(index + 1).padStart(2, '0')}</label>
+              <textarea id="sd-note" key={index} aria-label="Directing note" autoFocus maxLength={240} rows={5}
+                placeholder="Action, camera movement or direction…" defaultValue={frame.note} />
+              <Button kind="solid" label="Done" popoverTarget="sd-story-note" popoverTargetAction="hide" />
+            </div>
             <button type="button" onClick={duplicate}>Duplicate</button>
             <button type="button" onClick={remove}>Delete</button>
           </div>

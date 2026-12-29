@@ -2,21 +2,22 @@ import { useEffect, useRef, useState, type CSSProperties } from 'react';
 import { Logo } from '../../molecules/Logo/Logo';
 import { createEditor, type Editor, type Inspection, type Tool } from '../../../avatar/puppet/editor';
 import { chains, movable, names, type Joint, type OnionLayer, type Pose } from '../../../avatar/puppet/model';
-import { duration, insertPreview, onionPoses, sample, type Board, type OnionSettings } from '../../../state/storyboard';
-import { loadProject, saveProject } from '../../../state/puppetProject';
+import { duration, insertPreview, locate, onionPoses, sample, type Board, type OnionSettings } from '../../../state/storyboard';
+import { createProject, loadProject, saveProject, updateBoard, type Project } from '../../../state/puppetProject';
 import { PuppetFiles } from '../../molecules/PuppetFiles/PuppetFiles';
 import { Button } from '../../atoms/Button/Button';
 import { OrbitLoader } from '../../atoms/OrbitLoader/OrbitLoader';
 import { FrameInspector, type Guides } from '../../organisms/FrameInspector/FrameInspector';
 import { PropInspector } from '../../organisms/PropInspector/PropInspector';
 import { PoseInspector } from '../../organisms/PoseInspector/PoseInspector';
+import { PuppetPresentation } from '../../organisms/PuppetPresentation/PuppetPresentation';
 import { Storyboard } from '../../organisms/Storyboard/Storyboard';
 import './PuppetStudio.css';
 
 const handles: Joint[] = ['head', 'body', ...chains.flatMap(([, middle, end]) => [middle, end])];
 const tools = { Pose: 'idle', Move: 'turn', Rotate: 'curve', View: 'image' } as const;
 const panels = ['Astro', 'Props', 'Frame'] as const;
-const storage = 'sd-puppet-astro-v1';
+const storage = 'sd-puppet-astro-v2';
 
 export function PuppetStudio() {
   const box = useRef<HTMLDivElement>(null);
@@ -34,17 +35,21 @@ export function PuppetStudio() {
   const [onion, setOnion] = useState<OnionSettings>({ enabled: false, previous: 30, next: 30 });
   const previousCanvas = useRef<HTMLCanvasElement>(null);
   const nextCanvas = useRef<HTMLCanvasElement>(null);
+  const [presentationRatio, setPresentationRatio] = useState<number>();
+  const [slide, setSlide] = useState<number>();
   const [playing, setPlaying] = useState(false);
   const [time, setTime] = useState<number | null>(null);
-  const [board, setBoard] = useState<Board>();
-  const current = useRef<Board | undefined>(undefined);
-  const past = useRef<Board[]>([]), future = useRef<Board[]>([]);
+  const [project, setProject] = useState<Project>();
+  const board = project?.sequences[project.active];
+  const current = useRef<Project | undefined>(undefined);
+  const past = useRef<Project[]>([]), future = useRef<Project[]>([]);
   const [saved, setSaved] = useState(true);
   const preview = time !== null;
   const { previous, next } = board && !preview ? onionPoses(board, onion) : {};
 
   const canvas = board?.canvas ?? { color: '#eef0f3' };
-  const ratio = canvas.width && canvas.height ? canvas.width / canvas.height : undefined;
+  const presentation = presentationRatio !== undefined;
+  const ratio = canvas.width && canvas.height ? canvas.width / canvas.height : presentationRatio;
   const props = info?.pose.props ?? [];
   const prop = props.find(p => p.id === propId) ?? props[0];
   const activeId = panel === 'Props' ? prop?.id ?? '' : undefined;
@@ -61,12 +66,38 @@ export function PuppetStudio() {
     setPlaying(false);
     setTime(seconds);
   }
-  function show(next: Board) {
-    current.current = next;
-    setBoard(next);
+  function step(index: number) {
+    if (!board) return;
+    const before = board.frames.slice(0, index);
+    const prior = before.at(-1);
+    seek(duration(before) + (prior && prior.ease !== 'Cut' ? prior.seconds : 0));
+    setSlide(index);
+  }
+  function present() {
+    if (!box.current) return;
+    setPresentationRatio(box.current.clientWidth / box.current.clientHeight);
+    step(0);
+  }
+  function exit() {
+    setPresentationRatio(undefined);
+    setSlide(undefined);
     seek(null);
   }
-  function edit(next: Board) {
+  function play() {
+    if (!board) return;
+    setSlide(undefined);
+    if (!playing && (time === null || time >= duration(board.frames))) setTime(0);
+    setPlaying(!playing);
+  }
+  function show(next: Project) {
+    current.current = next;
+    setProject(next);
+    seek(null);
+  }
+  function edit(board: Board) {
+    if (current.current) changeProject(updateBoard(current.current, board));
+  }
+  function changeProject(next: Project) {
     if (current.current) past.current = [...past.current.slice(-79), current.current];
     future.current = [];
     show(next);
@@ -84,19 +115,15 @@ export function PuppetStudio() {
         instance = createEditor(box.current!, () => {
           if (instance) setInfo(instance.inspect());
         }, (draft: Pose) => {
-          const prior = current.current;
+          const prior = current.current?.sequences[current.current.active];
           if (prior && JSON.stringify(draft) !== JSON.stringify(prior.draft)) edit({ ...prior, draft });
         }, pick);
         setEditor(instance);
-        let initial: Board = { draft: instance.model.home, frames: [], index: -1 };
+        let initial = createProject({ draft: instance.model.home, frames: [], index: -1 });
         try {
-          const raw = localStorage.getItem(storage);
-          if (raw) {
-            const data = loadProject(raw, instance.model.home);
-            instance.restore(data.draft);
-            initial = data;
-          }
-        } catch { instance.restore(initial.draft); }
+          const raw = localStorage.getItem(storage) ?? localStorage.getItem('sd-puppet-astro-v1');
+          if (raw) initial = loadProject(raw, instance.model.home);
+        } catch { setSaved(false); }
         show(initial);
       } catch (err) {
         console.error(err);
@@ -106,12 +133,13 @@ export function PuppetStudio() {
     return () => { cancelAnimationFrame(start); instance?.dispose(); };
   }, []);
   useEffect(() => {
-    if (!board) return;
+    // Leave the previous autosave untouched until the first edit or import.
+    if (!project || (!past.current.length && !future.current.length)) return;
     try {
-      localStorage.setItem(storage, saveProject(board));
+      localStorage.setItem(storage, saveProject(project));
       setSaved(true);
     } catch { setSaved(false); }
-  }, [board]);
+  }, [project]);
   useEffect(() => {
     editor?.configure(joint, tool, locked, preview, activeId);
   }, [editor, joint, tool, locked, preview, activeId]);
@@ -130,8 +158,8 @@ export function PuppetStudio() {
   }, [editor, board, canvas.color]);
   useEffect(() => {
     if (!editor || !board) return;
-    editor.restore(time === null ? board.draft : sample(board.frames, time));
-  }, [editor, board, time, loading]);
+    editor.restore(time === null ? board.draft : slide !== undefined ? board.frames[slide].pose : sample(board.frames, time));
+  }, [editor, board, time, slide, loading]);
   useEffect(() => {
     if (!editor || !box.current || (!previous && !next)) return;
     const layers: OnionLayer[] = [];
@@ -157,8 +185,10 @@ export function PuppetStudio() {
     return () => cancelAnimationFrame(id);
   }, [playing, board]);
   useEffect(() => {
+    if (presentation) return;
     function key(e: KeyboardEvent) {
-      if (e.target instanceof HTMLInputElement || e.target instanceof HTMLSelectElement) return;
+      if (e.target instanceof HTMLInputElement || e.target instanceof HTMLSelectElement || e.target instanceof HTMLTextAreaElement ||
+        document.querySelector('dialog[open]')) return;
       if (e.key === 'Escape' && !document.querySelector(':popover-open')) { seek(null); setOpen(false); changePanel('Astro'); }
       if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 'z') {
         e.preventDefault();
@@ -167,7 +197,7 @@ export function PuppetStudio() {
     }
     window.addEventListener('keydown', key);
     return () => window.removeEventListener('keydown', key);
-  }, []);
+  }, [presentation]);
 
   function capture(overwrite: boolean) {
     if (!board || !editor) return;
@@ -191,13 +221,13 @@ export function PuppetStudio() {
     link.download = 'astro-pose.png';
     link.click();
   }
-  const ready = editor && info && board;
+  const ready = editor && info && board && project;
   return (
-    <main className="sd-puppet">
-      <header>
+    <main className={'sd-puppet' + (presentation ? ' sd-puppet--present' : '')}>
+      {!presentation && <header>
         <h1 className="sd-visually-hidden">Puppet Studio</h1>
         <Logo studio="Puppet Studio" />
-        {ready && !preview && <PuppetFiles board={board} home={editor.model.home} edit={edit} />}
+        {ready && !preview && <PuppetFiles project={project} editor={editor} change={changeProject} loading={loading} present={present} />}
         {board && <span role="status" className={saved ? '' : 'sd-puppet-alert'}>{saved ? 'Saved locally' : 'Autosave unavailable'}</span>}
         <div className="sd-puppet-history">
           {[false, true].map(redo => <button key={String(redo)} aria-label={redo ? 'Redo' : 'Undo'}
@@ -207,7 +237,7 @@ export function PuppetStudio() {
           </button>)}
         </div>
         <Button label="Export PNG" glyph="download" kind="soft" disabled={!ready || loading} onClick={exportImage} />
-      </header>
+      </header>}
       <div className={'sd-puppet-work' + (preview ? ' sd-puppet-work--preview' : '') + (open ? ' sd-puppet-work--open' : '')}>
         <div className="sd-puppet-stage">
           <div className="sd-puppet-viewport" ref={box} aria-label="Astro posing viewport"
@@ -261,12 +291,11 @@ export function PuppetStudio() {
             visible={guides} toggle={setGuides} />}
         </aside>}
       </div>
-      {board && <Storyboard board={board} edit={edit} capture={capture} loading={loading} time={time} playing={playing}
-        seek={seek} onion={onion} onOnion={setOnion}
-        play={() => {
-          if (!playing && (time === null || time >= duration(board.frames))) setTime(0);
-          setPlaying(!playing);
-        }} />}
+      {board && (presentation && time !== null ?
+        <PuppetPresentation sequence={board} index={slide ?? locate(board.frames, time).index}
+          playing={playing} step={step} play={play} exit={exit} /> :
+        <Storyboard board={board} edit={edit} capture={capture} loading={loading} time={time} playing={playing}
+          seek={seek} onion={onion} onOnion={setOnion} play={play} />)}
     </main>
   );
 }

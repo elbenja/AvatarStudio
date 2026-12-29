@@ -1,5 +1,6 @@
 import { expect, it } from 'vitest';
 import { duration, insertPreview, onionPoses, sample, type Frame } from './storyboard';
+import { createProject, loadProject, saveProject, updateBoard } from './puppetProject';
 import type { SceneProp } from './props';
 import type { Pose } from '../avatar/puppet/model';
 
@@ -30,14 +31,14 @@ it('cuts immediately after the hold', () => {
   expect(sample(frames, 1).position[0]).toBe(2);
 });
 
-it('round-trips an editable project with a single embedded copy of the sketch', async () => {
-  const { saveProject, loadProject } = await import('./puppetProject');
+it('round-trips an editable project with a single embedded copy of the sketch', () => {
   const reference = { image: 'data:image/png;base64,c2tldGNo', opacity: 45 };
   const frames = [0, 1].map(x => ({ ...frame(x), image: 'data:image/webp;base64,ZA==', reference }));
   const board = { draft: frames[0].pose, index: 0, reference, frames };
-  const text = saveProject(board);
+  const project = createProject(board);
+  const text = saveProject(project);
   expect(text.match(/c2tldGNo/g)).toHaveLength(1);
-  expect(loadProject(text, board.draft)).toEqual(board);
+  expect(loadProject(text, board.draft)).toEqual(project);
   expect(() => loadProject(text.replace('astronaut', 'other'), board.draft)).toThrow();
   expect(() => loadProject(text.replace('data:image/png;base64,', 'https://'), board.draft)).toThrow();
 });
@@ -108,18 +109,43 @@ it('animates props by ID, preserving independent transforms and the scrubbed com
   expect(frames[0].pose.props).toEqual([screen]);
 });
 
-it('shares image assets across props and references and validates composition data', async () => {
-  const { saveProject, loadProject } = await import('./puppetProject');
+it('shares image assets across props and references and validates composition data', () => {
   const f = frame(0);
   f.image = 'data:image/png;base64,YQ==';
   const image = 'data:image/webp;base64,YmM=';
   f.pose.props = [{ id: 'a', kind: 'Image', image, position: [1, 2, 3], rotation: [0, 0, 0, 1], scale: 1 }];
   const board = { draft: f.pose, frames: [f], index: 0, reference: { image, opacity: 50 },
     canvas: { width: 1200, height: 800, color: '#ddeeff' } };
-  const text = saveProject(board);
+  const project = createProject(board);
+  const text = saveProject(project);
   expect(text.match(/YmM=/g)).toHaveLength(1);
-  expect(loadProject(text, f.pose)).toEqual(board);
+  expect(loadProject(text, f.pose)).toEqual(project);
   for (const invalid of [text.replace('1200', '0'), text.replace('Image', 'Other'), text.replace('"asset":0', '"asset":99')]) {
     expect(() => loadProject(invalid, f.pose)).toThrow();
   }
+});
+
+it('opens v1 as one sequence and keeps independent named drafts and notes with shared assets', () => {
+  const f = { ...frame(0), image: 'data:image/webp;base64,ZA==' };
+  const raw = JSON.stringify({ version: 1, character: 'astronaut', assets: [], draft: f.pose, frames: [f], index: 0 });
+  const original = loadProject(raw, f.pose);
+  expect(original.sequences[0].frames).toEqual([f]);
+  const first = { ...original.sequences[0], name: 'Intro', reference: { image: 'data:image/png;base64,REF', opacity: 50 } };
+  const project = { name: 'My portfolio', active: 1, sequences: [first, { ...first, name: 'Work' }] };
+  const next = updateBoard(project, { ...first, draft: frame(3).pose, frames: [{ ...f, note: 'Point to the screen' }] });
+  expect(next.sequences[0]).toBe(first);
+  expect(next.sequences[1].name).toBe('Work');
+  expect(first.frames[0].note).toBeUndefined();
+  const text = saveProject(next);
+  expect(text.match(/REF/g)).toHaveLength(1);
+  expect(loadProject(text, f.pose)).toEqual(next);
+  for (const invalid of [text.replace('"active":1', '"active":2'), text.replace('"Point to the screen"', 'false'),
+    text.replace('"name":"Intro"', '"name":null')]) expect(() => loadProject(invalid, f.pose)).toThrow();
+});
+
+it('keeps a directing note on the source capture when inserting at the playhead', () => {
+  const frames = [{ ...frame(0), note: 'Raise the hand' }, frame(1)];
+  const result = insertPreview(frames, 2, sample(frames, 2), 'image');
+  expect(result.frames[0].note).toBe('Raise the hand');
+  expect(result.frames[1].note).toBeUndefined();
 });
