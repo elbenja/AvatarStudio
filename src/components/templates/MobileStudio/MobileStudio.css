@@ -25,13 +25,6 @@
 }
 .sd-phone-rail { left: 12px; }
 .sd-phone-voice { left: 50%; translate: -50% 0; }
-.sd-phone-puppet { right: 12px; }
-.sd-phone-puppet .sd-btn { height: var(--sd-hit); padding: 0 10px; }
-@media (max-width: 389px) {
-  .sd-phone-voice .sd-voice > .sd-btn { padding-inline: 8px; gap: 4px; }
-  .sd-phone-puppet .sd-btn { padding-inline: 8px; font-size: var(--sd-text-md); }
-}
-@media (max-width: 349px) { .sd-phone-voice .sd-voice > .sd-btn .sd-ico { display: none; } }
 
 .sd-phone-sheet { position: absolute; left: 12px; right: 12px; bottom: calc(88px + env(safe-area-inset-bottom, 0px)); z-index: 7; }
 /* The wrapper keeps the closed sheet's height; let taps through it to the About button below. */
@@ -40,5 +33,4 @@
 .sd-phone-sliders { padding: 4px 16px 16px; }
 .sd-phone-tabs { position: absolute; left: 12px; right: 12px; bottom: calc(12px + env(safe-area-inset-bottom, 0px)); z-index: 8; }
 
-/* The logo's subtitle is the first thing to go on the narrowest phones. */
-@media (max-width: 359px) { .sd-phone-top .sd-logo-sub { display: none; } }
+@media (max-width: 359px) { .sd-phone-cta { padding-inline: 10px; } }

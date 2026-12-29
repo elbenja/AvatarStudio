@@ -4,10 +4,6 @@
 .sd-puppet :disabled { cursor: default; }
 .sd-puppet :disabled:not(.sd-btn) { opacity: 0.42; }
 .sd-puppet > header { display: flex; align-items: center; gap: 12px; background: var(--sd-surface); border-bottom: 1px solid var(--sd-line-strong); padding: 12px 20px; }
-.sd-puppet h1 { font-size: 17px; letter-spacing: -0.04em; font-weight: 600; margin: 0; }
-.sd-puppet-home { display: flex; align-items: center; gap: 8px; min-height: var(--sd-hit); color: var(--sd-ink); text-decoration: none; white-space: nowrap; border-radius: var(--sd-r-tip); }
-.sd-puppet-home span { color: var(--sd-muted); font-size: var(--sd-text-sm); }
-.sd-puppet-home:is(:hover, :focus-visible) span { color: var(--sd-blue); text-decoration: underline; }
 .sd-puppet header span[role=status] { font-size: var(--sd-text-sm); color: var(--sd-muted); padding: 0 16px; border-left: 1px solid var(--sd-line-strong); }
 .sd-puppet header .sd-puppet-alert[role=status] { color: var(--sd-alert); }
 .sd-puppet-history { margin-left: auto; display: flex; gap: 4px; }
@@ -19,6 +15,7 @@
 .sd-puppet-stage { position: relative; min-width: 0; overflow: hidden; background: var(--sd-card-stage); isolation: isolate; }
 .sd-puppet-stage canvas, .sd-puppet-ghost { position: absolute; inset: 0; width: 100%; height: 100%; }
 .sd-puppet-ghost { pointer-events: none; }
+.sd-puppet-onion { pointer-events: none; mix-blend-mode: multiply; }
 .sd-puppet-stage p[role=alert] { padding: 20px; }
 .sd-puppet-stage [data-joint] { position: absolute; transform: translate(-50%, -50%); border: 0; background: transparent; cursor: grab; width: 30px; height: 30px; display: grid; place-items: center; touch-action: none; border-radius: 50%; }
 .sd-puppet-stage [data-joint]::before { content: ''; border: 2px solid var(--sd-surface); background: var(--sd-blue); border-radius: 50%; width: 13px; height: 13px; box-shadow: var(--sd-shadow-thumb); }
@@ -43,10 +40,9 @@
   .sd-puppet-toggle.sd-btn { display: flex; position: absolute; top: 12px; right: 12px; font-size: var(--sd-text-md); height: 40px; }
   .sd-puppet-tools { top: 12px; left: 12px; transform: none; }
 }
-@media (max-width: 580px) {
+@media (max-width: 640px) {
   .sd-puppet > header { gap: 7px; padding: 8px 10px; }
   .sd-puppet header .sd-btn { font-size: var(--sd-text-sm); padding: 0 8px; }
-  .sd-puppet h1 { font-size: var(--sd-text-base); }
   .sd-puppet header span[role=status]:not(.sd-puppet-alert), .sd-puppet :is(header,.sd-puppet-tools) .sd-ico { display: none; }
   .sd-puppet-tools .sd-btn, .sd-puppet-toggle.sd-btn { padding: 0 9px; }
   .sd-puppet-camera { bottom: 10px; left: 10px; }

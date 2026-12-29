@@ -48,16 +48,39 @@ function between(a: Pose, b: Pose, t: number): Pose {
   };
 }
 
-export function sample(frames: Frame[], time: number): Pose {
-  for (const [i, frame] of frames.entries()) {
-    time -= frame.hold;
-    if (time < 0 || i === frames.length - 1) return frame.pose;
-    const seconds = gap(frame);
-    if (time < seconds) {
-      const t = time / seconds;
-      return between(frame.pose, frames[i + 1].pose, frame.ease === 'Smooth' ? t * t * (3 - 2 * t) : t);
+// Playback and insertion must agree about which side of a cut owns the playhead.
+function locate(frames: Frame[], time: number) {
+  for (const [index, frame] of frames.entries()) {
+    const span = frame.hold + gap(frame);
+    if (time < span || index === frames.length - 1) {
+      return { index, frame, elapsed: Math.max(0, time) };
     }
-    time -= seconds;
+    time -= span;
   }
   throw new Error('A storyboard needs a capture');
+}
+
+export function sample(frames: Frame[], time: number): Pose {
+  const { frame, index, elapsed } = locate(frames, time);
+  if (elapsed < frame.hold || index === frames.length - 1) return frame.pose;
+  const t = (elapsed - frame.hold) / frame.seconds;
+  return between(frame.pose, frames[index + 1].pose, frame.ease === 'Smooth' ? t * t * (3 - 2 * t) : t);
+}
+
+export function insertPreview(frames: Frame[], time: number, pose: Pose, image: string): Board {
+  const { index, frame, elapsed } = locate(frames, time);
+  const next = frames.slice();
+  const captured = { ...frame, pose, image };
+  if (elapsed < frame.hold || index === frames.length - 1) {
+    const hold = Math.min(elapsed, frame.hold);
+    next[index] = { ...frame, hold, seconds: 0, ease: 'Cut' };
+    captured.hold = frame.hold - hold;
+  } else {
+    const seconds = elapsed - frame.hold;
+    next[index] = { ...frame, seconds };
+    captured.hold = 0;
+    captured.seconds -= seconds;
+  }
+  next.splice(index + 1, 0, captured);
+  return { frames: next, index: index + 1, draft: pose, reference: frame.reference };
 }

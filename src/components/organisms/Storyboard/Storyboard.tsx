@@ -11,18 +11,19 @@ interface Props {
   playing: boolean;
   play: () => void;
   seek: (seconds: number | null) => void;
+  neighbor: number;
   ghost: number;
   onGhost: (n: number) => void;
 }
 
-export function Storyboard({ board, edit, capture, time, playing, play, seek, ghost, onGhost }: Props) {
+export function Storyboard({ board, edit, capture, time, playing, play, seek, neighbor, ghost, onGhost }: Props) {
   const { frames, index } = board;
   const frame = frames[index], total = duration(frames);
   const strip = useRef<HTMLDivElement>(null);
   const dragged = useRef(-1);
   useEffect(() => {
     strip.current?.children[index]?.scrollIntoView({ block: 'nearest', inline: 'nearest' });
-  }, [index]);
+  }, [index, frames.length]);
   function patch(data: Partial<Frame>) {
     edit({ ...board, frames: frames.map((f, i) => i === index ? { ...f, ...data } : f) });
   }
@@ -50,9 +51,11 @@ export function Storyboard({ board, edit, capture, time, playing, play, seek, gh
         {time !== null && <Button kind="soft" label="Exit preview" onClick={() => seek(null)} />}
         <input aria-label="Scrub storyboard" type="range" min="0" max={total} step="0.01" disabled={frames.length < 2 || !total}
           value={time ?? 0} onChange={e => seek(Number(e.target.value))} />
-        <span className="sd-mono">{time === null ? '' : time.toFixed(1) + ' / '}{total.toFixed(1)}s</span>
+        <span className="sd-mono">
+          {time === null ? total.toFixed(1) : <>{time.toFixed(1)}<span className="sd-story-total"> / {total.toFixed(1)}</span></>}s
+        </span>
         {frame && time === null && <Button label="Update" kind="soft" onClick={() => capture(true)} />}
-        {time === null && <Button kind="solid" label="Capture" glyph="plus" onClick={() => capture(false)} />}
+        <Button kind="solid" label="Capture" glyph="plus" onClick={() => capture(false)} />
       </div>
       <div className="sd-story-row">
         <div ref={strip} className="sd-story-strip">
@@ -66,7 +69,7 @@ export function Storyboard({ board, edit, capture, time, playing, play, seek, gh
               <span>{String(i + 1).padStart(2, '0')}</span>
             </button>
           ))}
-          {frame && <button type="button" className="sd-story-add" disabled={time !== null} aria-label="Insert capture after selection" onClick={() => capture(false)}>+</button>}
+          {frame && <button type="button" className="sd-story-add" aria-label={time === null ? 'Insert capture after selection' : 'Insert capture at playhead'} onClick={() => capture(false)}>+</button>}
           {!frame && <div className="sd-story-empty">
             <div aria-hidden="true"><i /><i /><i /></div>
             <span>Pose Astro and capture your first frame.<br />Capture a second pose to animate between them.</span>
@@ -74,9 +77,9 @@ export function Storyboard({ board, edit, capture, time, playing, play, seek, gh
         </div>
         {frame && <div className="sd-story-options" style={{ visibility: time === null ? undefined : 'hidden' }}>
           <div>
-            <label>Hold <input type="number" min="0" max="120" step="0.1" aria-label="Hold seconds" title="Hold this pose before moving" value={frame.hold}
+            <label>Hold <input type="number" min="0" max="120" step="0.1" aria-label="Hold seconds" title="Hold this pose before moving" value={Number(frame.hold.toFixed(3))}
               onChange={e => patch({ hold: Math.min(120, Math.max(0, Number(e.target.value))) })} /> s</label>
-            <label>Move <input type="number" min="0" max="120" step="0.1" aria-label="Transition seconds" title="Time to the next capture" value={frame.seconds}
+            <label>Move <input type="number" min="0" max="120" step="0.1" aria-label="Transition seconds" title="Time to the next capture" value={Number(frame.seconds.toFixed(3))}
               disabled={frame.ease === 'Cut'} onChange={e => patch({ seconds: Math.min(120, Math.max(0, Number(e.target.value))) })} /> s</label>
             <select aria-label="Transition easing" title="Transition to the next capture" value={frame.ease} onChange={e => patch({ ease: e.target.value as Frame['ease'] })}>
               <option>Smooth</option><option>Linear</option><option>Cut</option>
@@ -87,7 +90,10 @@ export function Storyboard({ board, edit, capture, time, playing, play, seek, gh
             <button type="button" aria-label="Move capture later" onClick={() => reorder(index, index + 1)} disabled={index === frames.length - 1}>→</button>
             <button type="button" onClick={duplicate}>Duplicate</button>
             <button type="button" onClick={remove}>Delete</button>
-            <label>Onion skin <input type="range" min={0} max={80} value={ghost} onChange={e => onGhost(Number(e.target.value))} /></label>
+            {frames[neighbor] && <label title={'Overlay capture ' + (neighbor + 1)}>
+              Onion {String(neighbor + 1).padStart(2, '0')}
+              <input aria-label="Onion skin" type="range" min={0} max={80} value={ghost} onChange={e => onGhost(Number(e.target.value))} />
+            </label>}
           </div>
         </div>}
       </div>

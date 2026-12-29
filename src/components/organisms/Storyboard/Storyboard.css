@@ -27,8 +27,9 @@
 @media (max-width: 760px) {
   .sd-story { padding: 8px; }
   .sd-story-bar { gap: 4px; flex-wrap: wrap; }
-  .sd-story-bar .sd-ico, .sd-story-bar strong, .sd-story-empty > div { display: none; }
-  .sd-story-bar .sd-btn { padding: 0 7px; }
+  .sd-story-bar .sd-btn--quiet .sd-ico, .sd-story-bar strong, .sd-story-total, .sd-story-empty > div { display: none; }
+  .sd-story-bar .sd-btn { padding: 0 7px; gap: 3px; }
+  .sd-story-bar .sd-ico { width: 16px; height: 16px; }
   .sd-story-row { display: block; }
   .sd-story-options { padding: 4px 0 0; border: 0; }
   .sd-story-options :is(button, input, select) { padding: 0 4px; }

@@ -1,7 +1,6 @@
 import { useState } from 'react';
 import type { StudioTemplateProps } from '../../../state/controller';
 import { GET_YOURS_URL } from '../../../config';
-import { PUPPET_URL } from '../../../router';
 import { Button } from '../../atoms/Button/Button';
 import { Section } from '../../atoms/Section/Section';
 import { Sweep } from '../../atoms/Sweep/Sweep';
@@ -55,7 +54,7 @@ export function MobileStudio({ state, character, actions, downloads, live }: Stu
   return (
     <main className="sd-phone">
       <div className="sd-phone-top">
-        <Logo />
+        <Logo studio="Avatar Studio" />
         <Button href={GET_YOURS_URL} kind="solid" glyph="bag" glyphEnd="arrow" label="Get yours" className="sd-phone-cta" />
       </div>
 
@@ -71,9 +70,6 @@ export function MobileStudio({ state, character, actions, downloads, live }: Stu
       </div>
       <div className={'sd-phone-float sd-phone-voice' + (open ? ' is-hidden' : '')} inert={open !== null}>
         <StartVoice />
-      </div>
-      <div className={'sd-phone-float sd-phone-puppet' + (open ? ' is-hidden' : '')} inert={open !== null}>
-        <Button href={PUPPET_URL} kind="float" label="Puppet" aria-label="Puppet Studio" />
       </div>
 
       <div className="sd-phone-sheet">

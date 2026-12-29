@@ -1,5 +1,5 @@
 /// <reference path="../virtual.d.ts" />
-import { Group, MathUtils, Mesh, Quaternion, Vector3 } from 'three';
+import { Color, Group, MathUtils, Mesh, MeshMatcapMaterial, Quaternion, Vector3 } from 'three';
 import { boot, ui } from 'virtual:avatar/puppet-astro';
 import type { AvatarApi } from '../types';
 import { bootPivot, limb, solve, stretchLimb, type Bones, type Limb } from './rig';
@@ -104,6 +104,7 @@ export function createModel(box: HTMLElement) {
     };
   }
   const home = snapshot();
+  const onionMaterial = new MeshMatcapMaterial({ color: '#66acff' });
 
   function restore(p: Pose) {
     rig.position.fromArray(p.position);
@@ -163,13 +164,37 @@ export function createModel(box: HTMLElement) {
     controls.update();
   }
 
+  function draw() {
+    boots.forEach(update => update());
+    model.draw(emotion === 'Neutral' ? null : emotion.toLowerCase(), null, 0);
+  }
+
+  // Re-render the saved pose and camera at viewport resolution. A white
+  // backdrop leaves the current shot untouched under multiply blending.
+  function drawOnion(pose: Pose, overlay: HTMLCanvasElement) {
+    const current = snapshot();
+    const hidden = scene.children.filter(child => child !== rig && child.visible);
+    try {
+      hidden.forEach(child => { child.visible = false; });
+      restore(pose);
+      scene.overrideMaterial = onionMaterial;
+      scene.background = new Color(0xffffff);
+      draw();
+      overlay.width = renderer.domElement.width;
+      overlay.height = renderer.domElement.height;
+      overlay.getContext('2d')!.drawImage(renderer.domElement, 0, 0);
+    } finally {
+      hidden.forEach(child => { child.visible = true; });
+      scene.overrideMaterial = null;
+      scene.background = new Color(host.bg);
+      restore(current);
+      draw();
+    }
+  }
+
   return {
-    api, home, nodes, snapshot, restore, move, hold, preset,
+    api, home, nodes, snapshot, restore, move, hold, preset, draw, drawOnion,
     fit: model.fit,
-    draw() {
-      boots.forEach(update => update());
-      model.draw(emotion === 'Neutral' ? null : emotion.toLowerCase(), null, 0);
-    },
     setEmotion(name: string) { emotion = name; },
     setScale(value: number) { rig.scale.setScalar(MathUtils.clamp(value, 0.1, 5)); hold(); },
     setStretch(value: boolean) {
@@ -204,6 +229,7 @@ export function createModel(box: HTMLElement) {
     dispose() {
       controls.dispose();
       model.dispose();
+      onionMaterial.dispose();
       scene.traverse(obj => {
         if (obj instanceof Mesh) {
           obj.geometry.dispose();

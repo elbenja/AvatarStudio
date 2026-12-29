@@ -29,3 +29,28 @@
 .sd-logo:hover .sd-logo-sub-a, .sd-logo:focus-visible .sd-logo-sub-a { opacity: 0; transform: translateY(-100%); }
 .sd-logo:hover .sd-logo-sub-b, .sd-logo:focus-visible .sd-logo-sub-b { opacity: 1; transform: none; }
 .sd-logo:hover .sd-logo-sub svg, .sd-logo:focus-visible .sd-logo-sub svg { transform: translate(1px, -1px); }
+
+.sd-logo-switch { cursor: pointer; background: none; border: 0; font: inherit; text-align: left; }
+.sd-logo-current { display: flex; align-items: center; gap: 5px; }
+.sd-logo-switch:is(:hover, :focus-visible, [aria-expanded=true]) .sd-logo-current { color: var(--sd-ink); }
+.sd-logo-switch[aria-expanded=true] .sd-logo-current svg { transform: rotate(180deg); }
+.sd-logo-menu {
+  position: fixed; inset: auto; margin: 0; padding: 6px; width: 196px;
+  border: 0; border-radius: var(--sd-r-card); background: var(--sd-surface); box-shadow: var(--sd-shadow-panel);
+  color: var(--sd-ink); font-size: var(--sd-text-md); font-weight: 500;
+}
+.sd-logo-menu > * {
+  display: flex; gap: 8px; align-items: center; justify-content: space-between;
+  min-height: var(--sd-hit); padding: 0 12px; border-radius: var(--sd-r-ctl); color: inherit; text-decoration: none;
+}
+.sd-logo-menu [aria-current] { background: var(--sd-well); }
+.sd-logo-menu a:last-child { color: var(--sd-muted); }
+.sd-logo-menu a:hover { background: var(--sd-well-hover); }
+@media (max-width: 420px) {
+  .sd-logo-switch { padding-inline: 2px; gap: 5px; }
+  .sd-logo-switch .sd-logo-word { font-size: var(--sd-text-base); }
+  .sd-logo-switch .sd-logo-mark { width: 28px; }
+}
+@media (max-width: 359px) {
+  .sd-logo-switch .sd-logo-mark { display: none; }
+}

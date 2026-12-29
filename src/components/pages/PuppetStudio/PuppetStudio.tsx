@@ -1,8 +1,8 @@
 import { useEffect, useRef, useState } from 'react';
-import { STUDIO_URL } from '../../../router';
+import { Logo } from '../../molecules/Logo/Logo';
 import { createEditor, type Editor, type Inspection, type Tool } from '../../../avatar/puppet/editor';
 import { chains, movable, names, type Joint, type Pose } from '../../../avatar/puppet/model';
-import { duration, sample, type Board } from '../../../state/storyboard';
+import { duration, insertPreview, sample, type Board } from '../../../state/storyboard';
 import { loadProject, saveProject } from '../../../state/puppetProject';
 import { PuppetFiles } from '../../molecules/PuppetFiles/PuppetFiles';
 import { Button } from '../../atoms/Button/Button';
@@ -25,6 +25,7 @@ export function PuppetStudio() {
   const [locked, setLock] = useState(false);
   const [open, setOpen] = useState(false);
   const [ghost, setGhost] = useState(0);
+  const onion = useRef<HTMLCanvasElement>(null);
   const [playing, setPlaying] = useState(false);
   const [time, setTime] = useState<number | null>(null);
   const [board, setBoard] = useState<Board>();
@@ -32,6 +33,8 @@ export function PuppetStudio() {
   const past = useRef<Board[]>([]), future = useRef<Board[]>([]);
   const [saved, setSaved] = useState(true);
   const preview = time !== null;
+  const neighbor = board && board.index > 0 ? board.index - 1 : 1;
+  const onionPose = !preview && ghost > 0 ? board?.frames[neighbor]?.pose : undefined;
 
   function seek(seconds: number | null) {
     setPlaying(false);
@@ -94,6 +97,13 @@ export function PuppetStudio() {
     editor.restore(time === null ? board.draft : sample(board.frames, time));
   }, [editor, board, time]);
   useEffect(() => {
+    const overlay = onion.current;
+    if (!editor || !overlay || !onionPose) return;
+    const observer = new ResizeObserver(() => editor.model.drawOnion(onionPose, overlay));
+    observer.observe(overlay);
+    return () => observer.disconnect();
+  }, [editor, onionPose]);
+  useEffect(() => {
     if (!board || !playing) return;
     const total = duration(board.frames);
     let start: number | undefined, id: number;
@@ -110,7 +120,7 @@ export function PuppetStudio() {
   useEffect(() => {
     function key(e: KeyboardEvent) {
       if (e.target instanceof HTMLInputElement || e.target instanceof HTMLSelectElement) return;
-      if (e.key === 'Escape') { seek(null); setOpen(false); setTool('Pose'); }
+      if (e.key === 'Escape' && !document.querySelector(':popover-open')) { seek(null); setOpen(false); setTool('Pose'); }
       if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 'z') {
         e.preventDefault();
         history(e.shiftKey);
@@ -122,6 +132,12 @@ export function PuppetStudio() {
 
   function capture(overwrite: boolean) {
     if (!board || !editor) return;
+    if (time !== null) {
+      // Apply the exact scrub time, including any pin corrections, before copying the pose.
+      editor.restore(sample(board.frames, time));
+      edit(insertPreview(board.frames, time, editor.model.snapshot(), editor.image(true)));
+      return;
+    }
     const frames = board.frames.slice();
     const index = board.index + (overwrite ? 0 : 1);
     const timing = overwrite ? frames[index] : { hold: 0.5, seconds: 1, ease: 'Smooth' as const };
@@ -140,17 +156,8 @@ export function PuppetStudio() {
   return (
     <main className="sd-puppet">
       <header>
-        <a className="sd-puppet-home" href={STUDIO_URL} aria-label="Back to Avatar Studio">
-          <svg viewBox="0 0 32 32" width="32" height="32" fill="none" aria-hidden="true">
-            <rect width="32" height="32" rx="10" fill="currentColor" />
-            <path d="m7 11 18-3M10 11l3 8 8 4 2-14" stroke="white" strokeWidth="1.6" strokeLinejoin="round"/>
-            <circle cx="13" cy="19" r="3.6" fill="white"/><circle cx="21" cy="23" r="2.5" fill="white"/>
-          </svg>
-          <div>
-            <h1>Puppet Studio</h1>
-            <span>← Avatar Studio</span>
-          </div>
-        </a>
+        <h1 className="sd-visually-hidden">Puppet Studio</h1>
+        <Logo studio="Puppet Studio" />
         {ready && !preview && <PuppetFiles board={board} home={editor.model.home} edit={edit} />}
         {board && <span role="status" className={saved ? '' : 'sd-puppet-alert'}>{saved ? 'Saved locally' : 'Autosave unavailable'}</span>}
         <div className="sd-puppet-history">
@@ -168,8 +175,7 @@ export function PuppetStudio() {
           {error && <p role="alert">{error}</p>}
           {board?.reference && !preview &&
             <img className="sd-puppet-ghost" alt="" src={board.reference.image} style={{ opacity: board.reference.opacity / 100, objectFit: 'contain' }} />}
-          {board && !preview && ghost > 0 && board.frames[board.index] &&
-            <img className="sd-puppet-ghost" alt="" src={board.frames[board.index].image} style={{ opacity: ghost / 100 }} />}
+          {onionPose && <canvas className="sd-puppet-onion" ref={onion} aria-hidden="true" style={{ opacity: ghost / 100 }} />}
           <div hidden={!ready || preview || tool !== 'Pose'}>
             {handles.map(key => <button key={key} data-joint={key} aria-label={names[key]} title={names[key]}
               aria-pressed={joint === key} className={info?.pose.pins[key] ? 'sd-pinned' : ''}
@@ -196,7 +202,7 @@ export function PuppetStudio() {
           select={key => { select(key); if (tool === 'Move' && !movable(key)) setTool('Rotate'); }} />}
       </div>
       {board && <Storyboard board={board} edit={edit} capture={capture} time={time} playing={playing}
-        seek={seek} ghost={ghost} onGhost={setGhost}
+        seek={seek} neighbor={neighbor} ghost={ghost} onGhost={setGhost}
         play={() => {
           if (!playing && (time === null || time >= duration(board.frames))) setTime(0);
           setPlaying(!playing);

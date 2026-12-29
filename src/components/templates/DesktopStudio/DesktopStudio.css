@@ -6,7 +6,6 @@
 .sd-desk-stage > * { flex: 1 1 auto; min-width: 0; }
 
 .sd-desk-logo { position: absolute; left: 24px; top: 20px; z-index: 5; }
-.sd-desk-puppet.sd-btn { position: absolute; left: 16px; bottom: 20px; z-index: 5; height: var(--sd-hit); }
 
 /* Full-width strips that centre their child but let clicks through to the stage. */
 .sd-desk-bar { position: absolute; left: 0; right: 0; top: 12px; z-index: 5; display: flex; justify-content: center; pointer-events: none; }

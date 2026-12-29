@@ -1,7 +1,5 @@
 import { useState } from 'react';
 import type { StudioTemplateProps } from '../../../state/controller';
-import { PUPPET_URL } from '../../../router';
-import { Button } from '../../atoms/Button/Button';
 import { Logo } from '../../molecules/Logo/Logo';
 import { DownloadBar } from '../../molecules/DownloadBar/DownloadBar';
 import { Rail } from '../../molecules/Rail/Rail';
@@ -27,7 +25,7 @@ export function DesktopStudio({ state, actions, downloads, live }: StudioTemplat
       </div>
 
       <div className="sd-desk-logo sd-in">
-        <Logo />
+        <Logo studio="Avatar Studio" />
       </div>
 
       <div className="sd-desk-bar">
@@ -35,8 +33,6 @@ export function DesktopStudio({ state, actions, downloads, live }: StudioTemplat
           <DownloadBar png={downloads.png} html={downloads.html} onPng={downloads.savePng} onHtml={downloads.saveHtml} />
         </div>
       </div>
-
-      <Button className="sd-desk-puppet sd-in sd-in-2" href={PUPPET_URL} kind="float" label="Puppet Studio" glyphEnd="arrow" />
 
       <div className="sd-desk-voice">
         <div className="sd-in sd-in-2">
