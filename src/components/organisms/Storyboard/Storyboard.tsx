@@ -1,6 +1,6 @@
 import { useEffect, useRef } from 'react';
 import { Button } from '../../atoms/Button/Button';
-import { duration, type Board, type Frame } from '../../../state/storyboard';
+import { duration, type Board, type Frame, type OnionSettings } from '../../../state/storyboard';
 import './Storyboard.css';
 
 interface Props {
@@ -11,19 +11,18 @@ interface Props {
   playing: boolean;
   play: () => void;
   seek: (seconds: number | null) => void;
-  neighbor: number;
-  ghost: number;
-  onGhost: (n: number) => void;
+  onion: OnionSettings;
+  onOnion: (settings: OnionSettings) => void;
 }
 
-export function Storyboard({ board, edit, capture, time, playing, play, seek, neighbor, ghost, onGhost }: Props) {
+export function Storyboard({ board, edit, capture, time, playing, play, seek, onion, onOnion }: Props) {
   const { frames, index } = board;
   const frame = frames[index], total = duration(frames);
   const strip = useRef<HTMLDivElement>(null);
   const dragged = useRef(-1);
   useEffect(() => {
-    strip.current?.children[index]?.scrollIntoView({ block: 'nearest', inline: 'nearest' });
-  }, [index, frames.length]);
+    strip.current?.children[index]?.scrollIntoView({ block: 'nearest', inline: onion.enabled ? 'center' : 'nearest' });
+  }, [index, frames.length, onion.enabled]);
   function patch(data: Partial<Frame>) {
     edit({ ...board, frames: frames.map((f, i) => i === index ? { ...f, ...data } : f) });
   }
@@ -90,11 +89,28 @@ export function Storyboard({ board, edit, capture, time, playing, play, seek, ne
             <button type="button" aria-label="Move capture later" onClick={() => reorder(index, index + 1)} disabled={index === frames.length - 1}>→</button>
             <button type="button" onClick={duplicate}>Duplicate</button>
             <button type="button" onClick={remove}>Delete</button>
-            {frames[neighbor] && <label title={'Overlay capture ' + (neighbor + 1)}>
-              Onion {String(neighbor + 1).padStart(2, '0')}
-              <input aria-label="Onion skin" type="range" min={0} max={80} value={ghost} onChange={e => onGhost(Number(e.target.value))} />
-            </label>}
           </div>
+        </div>}
+        {frames.length > 1 && <div className="sd-story-onion" style={{ visibility: time === null ? undefined : 'hidden' }}>
+          <label className="sd-story-onion-toggle">
+            <input type="checkbox" checked={onion.enabled} onChange={e => onOnion({ ...onion, enabled: e.target.checked })} />
+            Onion skin
+          </label>
+          {(['previous', 'next'] as const).map(side => {
+            const at = index + (side === 'previous' ? -1 : 1);
+            const name = side === 'previous' ? 'Previous' : 'Next';
+            const number = frames[at] ? String(at + 1).padStart(2, '0') : '–';
+            const value = frames[at] ? onion[side] : 0;
+            return (
+              <label key={side} className={'sd-story-layer sd-story-layer--' + side}>
+                <span>{name} {number}</span>
+                <input type="range" aria-label={name + ' onion skin opacity'} aria-valuetext={value + '%'}
+                  min={0} max={80} value={value} disabled={!onion.enabled || !frames[at]}
+                  onChange={e => onOnion({ ...onion, [side]: Number(e.target.value) })} />
+                <span className="sd-mono">{frames[at] ? value + '%' : '–'}</span>
+              </label>
+            );
+          })}
         </div>}
       </div>
     </section>

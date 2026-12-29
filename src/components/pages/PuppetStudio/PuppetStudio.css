@@ -1,4 +1,4 @@
-.sd-puppet { display: grid; grid-template-rows: auto minmax(320px, 1fr) auto; height: 100%; font-size: var(--sd-text-md); accent-color: var(--sd-blue); }
+.sd-puppet { --sd-onion-previous: var(--sd-blue); --sd-onion-next: #f08332; display: grid; grid-template-rows: auto minmax(320px, 1fr) auto; height: 100%; font-size: var(--sd-text-md); accent-color: var(--sd-blue); }
 .sd-puppet :is(select,input,button:not(.sd-btn)) { font-family: inherit; font-size: inherit; color: var(--sd-ink); }
 .sd-puppet :is(select,button,input[type=range]) { cursor: pointer; }
 .sd-puppet :disabled { cursor: default; }
@@ -15,7 +15,9 @@
 .sd-puppet-stage { position: relative; min-width: 0; overflow: hidden; background: var(--sd-card-stage); isolation: isolate; }
 .sd-puppet-stage canvas, .sd-puppet-ghost { position: absolute; inset: 0; width: 100%; height: 100%; }
 .sd-puppet-ghost { pointer-events: none; }
-.sd-puppet-onion { pointer-events: none; mix-blend-mode: multiply; }
+.sd-puppet-onion { pointer-events: none; mix-blend-mode: multiply; filter: blur(0.5px); }
+.sd-puppet-onion--previous { color: var(--sd-onion-previous); }
+.sd-puppet-onion--next { color: var(--sd-onion-next); }
 .sd-puppet-stage p[role=alert] { padding: 20px; }
 .sd-puppet-stage [data-joint] { position: absolute; transform: translate(-50%, -50%); border: 0; background: transparent; cursor: grab; width: 30px; height: 30px; display: grid; place-items: center; touch-action: none; border-radius: 50%; }
 .sd-puppet-stage [data-joint]::before { content: ''; border: 2px solid var(--sd-surface); background: var(--sd-blue); border-radius: 50%; width: 13px; height: 13px; box-shadow: var(--sd-shadow-thumb); }

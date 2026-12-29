@@ -1,5 +1,5 @@
 import { expect, it } from 'vitest';
-import { duration, insertPreview, sample, type Frame } from './storyboard';
+import { duration, insertPreview, onionPoses, sample, type Frame } from './storyboard';
 import type { Pose } from '../avatar/puppet/model';
 
 function frame(x: number): Frame {
@@ -74,4 +74,17 @@ it('splits holds, keeping cuts and the final shot duration intact', () => {
     expect(sample(next.frames, 0.99).position[0]).toBe(1);
     expect(sample(next.frames, 1).position[0]).toBe(2);
   }
+});
+
+it('uses both immediate neighbours for onion skinning and never wraps at either end', () => {
+  const frames = [frame(1), frame(2), frame(3)];
+  const board = { frames, index: 1, draft: frames[1].pose };
+  const on = { enabled: true, previous: 30, next: 20 };
+  expect(onionPoses(board, on)).toEqual({ previous: frames[0].pose, next: frames[2].pose });
+  expect(onionPoses({ ...board, index: 0 }, on)).toEqual({ next: frames[1].pose });
+  expect(onionPoses({ ...board, index: 2 }, on)).toEqual({ previous: frames[1].pose });
+  expect(onionPoses(board, { ...on, previous: 0 })).toEqual({ next: frames[2].pose });
+  expect(onionPoses(board, { ...on, next: 0 })).toEqual({ previous: frames[0].pose });
+  expect(onionPoses(board, { ...on, enabled: false })).toEqual({});
+  expect(onionPoses({ ...board, frames: [frame(0)], index: 0 }, on)).toEqual({});
 });

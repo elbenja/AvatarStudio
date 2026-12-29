@@ -17,6 +17,16 @@ export interface Board {
   index: number;
 }
 
+// Editing aids only. Neither the opacity settings nor the overlays belong in a project.
+export interface OnionSettings { enabled: boolean; previous: number; next: number }
+
+export function onionPoses({ frames, index }: Board, settings: OnionSettings) {
+  return {
+    previous: settings.enabled && settings.previous > 0 ? frames[index - 1]?.pose : undefined,
+    next: settings.enabled && settings.next > 0 ? frames[index + 1]?.pose : undefined,
+  };
+}
+
 const gap = (f: Frame) => f.ease === 'Cut' ? 0 : f.seconds;
 export function duration(frames: Frame[]) {
   return frames.reduce((time, f, i) => time + f.hold + (i + 1 < frames.length ? gap(f) : 0), 0);

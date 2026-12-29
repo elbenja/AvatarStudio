@@ -46,6 +46,8 @@ export interface Pose {
   target: XYZ;
 }
 
+export interface OnionLayer { pose: Pose; overlay: HTMLCanvasElement }
+
 function guide(chain: Limb) {
   // A stable bend direction even when both bones are completely straight.
   return chain.upper.localToWorld(new Vector3(0, 0, chain.arm ? -1 : 1));
@@ -104,7 +106,7 @@ export function createModel(box: HTMLElement) {
     };
   }
   const home = snapshot();
-  const onionMaterial = new MeshMatcapMaterial({ color: '#66acff' });
+  const onionMaterial = new MeshMatcapMaterial();
 
   function restore(p: Pose) {
     rig.position.fromArray(p.position);
@@ -169,20 +171,23 @@ export function createModel(box: HTMLElement) {
     model.draw(emotion === 'Neutral' ? null : emotion.toLowerCase(), null, 0);
   }
 
-  // Re-render the saved pose and camera at viewport resolution. A white
-  // backdrop leaves the current shot untouched under multiply blending.
-  function drawOnion(pose: Pose, overlay: HTMLCanvasElement) {
+  // Render both saved compositions in one pass through the editor state.
+  // White leaves the current shot untouched under multiply blending.
+  function drawOnions(layers: OnionLayer[]) {
     const current = snapshot();
     const hidden = scene.children.filter(child => child !== rig && child.visible);
     try {
       hidden.forEach(child => { child.visible = false; });
-      restore(pose);
       scene.overrideMaterial = onionMaterial;
-      scene.background = new Color(0xffffff);
-      draw();
-      overlay.width = renderer.domElement.width;
-      overlay.height = renderer.domElement.height;
-      overlay.getContext('2d')!.drawImage(renderer.domElement, 0, 0);
+      for (const { pose, overlay } of layers) {
+        restore(pose);
+        onionMaterial.color.setStyle(getComputedStyle(overlay).color);
+        scene.background = new Color(0xffffff);
+        draw();
+        overlay.width = renderer.domElement.width;
+        overlay.height = renderer.domElement.height;
+        overlay.getContext('2d')!.drawImage(renderer.domElement, 0, 0);
+      }
     } finally {
       hidden.forEach(child => { child.visible = true; });
       scene.overrideMaterial = null;
@@ -193,7 +198,7 @@ export function createModel(box: HTMLElement) {
   }
 
   return {
-    api, home, nodes, snapshot, restore, move, hold, preset, draw, drawOnion,
+    api, home, nodes, snapshot, restore, move, hold, preset, draw, drawOnions,
     fit: model.fit,
     setEmotion(name: string) { emotion = name; },
     setScale(value: number) { rig.scale.setScalar(MathUtils.clamp(value, 0.1, 5)); hold(); },
