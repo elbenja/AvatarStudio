@@ -59,11 +59,10 @@ describe.each(Object.entries(CHARACTER_SOURCES))('%s (%s)', (_id, file) => {
   });
 });
 
-it('exposes the editable joints only in the manually rendered Astro module', () => {
-  const file = CHARACTER_SOURCES.astronaut;
+it.each(Object.values(CHARACTER_SOURCES))('exposes a manual puppet only in the editor module for %s', file => {
   const html = fs.readFileSync(path.join(HTML_DIR, file), 'utf8');
   const editor = transformPuppetSource(html, file);
-  expect(editor).toContain('rig, hips, chest, head, arms, legs, fit');
+  expect(editor).toContain('host.model =');
   expect(editor).not.toContain('host.loop(');
   expect(transformAvatarSource(html, file)).not.toContain('host.model');
   expect(() => new Function(editor.replace(/^import .*$/gm, '').replace(/^export /gm, ''))).not.toThrow();

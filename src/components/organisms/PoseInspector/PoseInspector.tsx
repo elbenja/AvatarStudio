@@ -1,7 +1,8 @@
 import { useState } from 'react';
-import { EMOTIONS, characterById } from '../../../avatar/characters';
+import type { CharacterId } from '../../../avatar/catalog';
+import { CHARACTERS, EMOTIONS, characterById } from '../../../avatar/characters';
 import type { Editor, Inspection } from '../../../avatar/puppet/editor';
-import { chainIndex, chains, joints, movable, names, type Joint } from '../../../avatar/puppet/model';
+import { chainIndex, chains, joints, movable, jointNames, type Joint } from '../../../avatar/puppet/model';
 import { NumberField } from '../../atoms/NumberField/NumberField';
 import { TransformAxes } from '../../molecules/TransformAxes/TransformAxes';
 import { Button } from '../../atoms/Button/Button';
@@ -9,15 +10,19 @@ import './PoseInspector.css';
 
 interface Props {
   editor: Editor;
+  captured: boolean;
+  choose: (id: CharacterId) => void;
   info: Inspection;
   joint: Joint;
   select: (joint: Joint) => void;
 }
 
-export function PoseInspector({ editor, info, joint, select }: Props) {
+export function PoseInspector({ editor, info, joint, select, captured, choose }: Props) {
   const [preset, setPreset] = useState('Natural');
   const [phase, setPhase] = useState(25);
   const { model, finish } = editor;
+  const { id, moveLabel } = model.puppet;
+  const names = jointNames(id);
   const { pose } = info;
   const i = chainIndex(joint);
   const end = chains[i]?.[2];
@@ -31,16 +36,20 @@ export function PoseInspector({ editor, info, joint, select }: Props) {
     <>
       <section>
         <div className="sd-inspector-title">
-          <img src={characterById('astronaut').tile} alt="" />
-          <strong>Astro</strong>
+          <img src={characterById(id).tile} alt="" />
+          <select aria-label="Character" aria-describedby={captured ? 'sd-character-hint' : undefined}
+            value={id} onChange={e => choose(e.target.value as CharacterId)}>
+            {CHARACTERS.map(c => <option key={c.id} value={c.id}>{c.name}</option>)}
+          </select>
           <Button kind="soft" label="Natural pose" onClick={() => { apply('Natural', 25); select('body'); }} />
         </div>
+        {captured && <p id="sd-character-hint">Switching starts a new sequence.</p>}
         <label>Start from
           <select aria-label="Start from" value={preset} onChange={e => apply(e.target.value, phase)}>
-            {['Natural', 'Float', 'Dance', ...EMOTIONS].map(name => <option key={name}>{name}</option>)}
+            {['Natural', moveLabel, 'Dance', ...EMOTIONS].map(name => <option key={name}>{name}</option>)}
           </select>
         </label>
-        {(preset === 'Float' || preset === 'Dance') && <label>Motion phase
+        {(preset === moveLabel || preset === 'Dance') && <label>Motion phase
           <input type="range" min={0} max={100} value={phase} onChange={e => apply(preset, Number(e.target.value))} />
         </label>}
         <label>Expression
@@ -75,8 +84,8 @@ export function PoseInspector({ editor, info, joint, select }: Props) {
           </label>
           <Button label={'Mirror to ' + (i % 2 ? 'left' : 'right')} onClick={() => { model.mirror(joint); finish(); }} />
         </>}
-        <p>{end ? 'Pin the hand or foot to keep it in place while moving the body.' :
-          'Drag a joint to pose Astro. Select a hand or foot to pin it in place.'}</p>
+        <p>{end ? 'Pin the ' + names[end].toLowerCase() + ' to keep it in place while moving the body.' :
+          'Drag a joint to pose ' + model.puppet.name + '.'}</p>
       </section>
     </>
   );

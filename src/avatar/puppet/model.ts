@@ -1,12 +1,20 @@
 /// <reference path="../virtual.d.ts" />
 import { Color, Group, MathUtils, Mesh, MeshMatcapMaterial, Quaternion, Vector3 } from 'three';
-import { boot, ui } from 'virtual:avatar/puppet-astro';
+import { EMOTIONS, type CharacterId } from '../catalog';
 import type { SceneProp } from '../../state/props';
 import type { AvatarApi } from '../types';
 import { createProps } from './props';
 import { bootPivot, limb, solve, stretchLimb, type Bones, type Limb } from './rig';
 
-interface Astro {
+export interface PuppetSource {
+  ui: string;
+  id: CharacterId;
+  name: string;
+  moveLabel: string;
+  boot(host: unknown): void;
+}
+
+interface PuppetRig {
   rig: Group;
   hips: Group;
   chest: Group;
@@ -15,7 +23,7 @@ interface Astro {
   legs: Bones[];
   fit(): void;
   draw(emotion: string | null, sample: string | null, phase: number): void;
-  dispose(): void;
+  dispose?(): void;
 }
 
 export const names = {
@@ -56,27 +64,38 @@ function guide(chain: Limb) {
   return chain.upper.localToWorld(new Vector3(0, 0, chain.arm ? -1 : 1));
 }
 
-export function createModel(box: HTMLElement) {
+export function jointNames(id: CharacterId) {
+  return id === 'dog' ? { ...names, leftHand: 'Left front paw', rightHand: 'Right front paw',
+    leftFoot: 'Left rear paw', rightFoot: 'Right rear paw', torso: 'Neck' } : names;
+}
+
+export function createModel(box: HTMLElement, puppet: PuppetSource) {
+  const { id, ui, boot, moveLabel } = puppet;
+  const width = id === 'dog' ? 3.85 : 3.25;
+  const height = id === 'bear' ? 5.05 : 4.65;
   const detached = document.createElement('div');
   detached.innerHTML = ui;
   const host = {
     get w() { return Math.max(2, box.clientWidth); },
     get h() { return Math.max(2, box.clientHeight); },
     bg: '#eef0f3', t: 0, speed: 0, bounce: 1,
-    model: null as Astro | null, api: null as AvatarApi | null,
+    model: null as PuppetRig | null, api: null as AvatarApi | null,
     attach(canvas: HTMLCanvasElement) { box.prepend(canvas); },
     byId(id: string) { return detached.querySelector('#' + id); },
-    framing() { return { V: Math.max(4.65, 3.25 * host.h / host.w), panel: 0 }; },
+    framing() { return { V: Math.max(height, width * host.h / host.w), panel: 0 }; },
     lean: () => 0, on() {}, onDoc() {},
   };
   boot(host);
-  if (!host.api || !host.model) throw new Error('Missing Astro rig');
+  if (!host.api || !host.model) throw new Error('Missing puppet rig');
   const api = host.api, model = host.model;
   const { camera, controls, renderer, scene } = api;
   const { rig, hips, chest, head, arms, legs } = model;
   const props = createProps(scene);
   const limbs = [...arms.map(a => limb(a, true)), ...legs.map(l => limb(l, false))];
-  const boots = limbs.slice(2).map(bootPivot);
+  const boots = id === 'astronaut' ? limbs.slice(2).map(bootPivot) : [];
+  const offset = id === 'dog' ? { head: 0, body: 0.96, hand: -3, foot: -3 }
+    : id === 'pig' ? { head: 0.65, body: 0.76, hand: -0.1, foot: -0.1 }
+    : { head: 0.77, body: 1.23, hand: -0.12, foot: -0.18 };
   const nodes = { body: rig, hips, torso: chest, head } as Record<Joint, Group>;
   chains.forEach(([a, b, c], i) => {
     const link = limbs[i];
@@ -92,9 +111,16 @@ export function createModel(box: HTMLElement) {
   controls.maxDistance = 36;
   camera.near = 0.05;
   camera.far = 120;
-  camera.updateProjectionMatrix();
-  camera.position.set(1.8, 2.35, 10.3);
-  controls.target.set(0, 1.64, 0);
+  // Keep camera and prop units consistent across the different standalone lenses.
+  function setLens() {
+    camera.fov = MathUtils.radToDeg(2 * Math.atan(host.framing().V / 21));
+    camera.updateProjectionMatrix();
+  }
+  setLens();
+  const center = id === 'astronaut' ? 1.64 : id === 'dog' ? 1.59 : controls.target.y;
+  if (id === 'dog') camera.position.set(-4.1, center + 1.15, 9.55);
+  else camera.position.set(1.8, center + 0.71, 10.3);
+  controls.target.set(0, center, 0);
   controls.update();
   let pins: Pose['pins'] = {};
   let stretch = false, emotion = 'Neutral';
@@ -110,6 +136,7 @@ export function createModel(box: HTMLElement) {
       eye: camera.position.toArray(), target: controls.target.toArray(),
     };
   }
+  if (id !== 'astronaut') model.draw(null, 'stand', 0);
   const home = snapshot();
   const onionMaterial = new MeshMatcapMaterial();
 
@@ -154,13 +181,18 @@ export function createModel(box: HTMLElement) {
     }
   }
 
+  // The standalone pages share a button order, including Chanchito's Spanish keys.
+  function expression(label: string) {
+    return api.buttons[EMOTIONS.findIndex(e => e === label)]?.dataset.emo ?? null;
+  }
+
   function preset(name: string, phase: number) {
     const before = snapshot();
     restore(home);
     if (name !== 'Natural') {
-      const motion = name === 'Float' || name === 'Dance';
+      const motion = name === moveLabel || name === 'Dance';
       emotion = motion ? 'Neutral' : name;
-      model.draw(motion ? null : name.toLowerCase(), motion ? name.toLowerCase() : 'stand', phase);
+      model.draw(expression(emotion), motion ? name.toLowerCase() : 'stand', phase);
       chest.scale.setScalar(1);
     }
     rig.position.fromArray(before.position);
@@ -173,7 +205,7 @@ export function createModel(box: HTMLElement) {
 
   function draw() {
     boots.forEach(update => update());
-    model.draw(emotion === 'Neutral' ? null : emotion.toLowerCase(), null, 0);
+    model.draw(expression(emotion), null, 0);
   }
 
   // Render both saved compositions in one pass through the editor state.
@@ -203,7 +235,7 @@ export function createModel(box: HTMLElement) {
   }
 
   return {
-    api, home, nodes, snapshot, props, move, hold, preset, draw, drawOnions,
+    api, home, nodes, puppet, offset, snapshot, props, move, hold, preset, draw, drawOnions,
     restore(pose: Pose) {
       restore(pose);
       props.restore(pose.props);
@@ -212,7 +244,7 @@ export function createModel(box: HTMLElement) {
       host.bg = color;
       scene.background = new Color(color);
     },
-    fit: model.fit,
+    fit() { model.fit(); setLens(); },
     setEmotion(name: string) { emotion = name; },
     setScale(value: number) { rig.scale.setScalar(MathUtils.clamp(value, 0.1, 5)); hold(); },
     setStretch(value: boolean) {
@@ -247,7 +279,7 @@ export function createModel(box: HTMLElement) {
     dispose() {
       props.restore();
       controls.dispose();
-      model.dispose();
+      model.dispose?.();
       onionMaterial.dispose();
       scene.traverse(obj => {
         if (obj instanceof Mesh) {

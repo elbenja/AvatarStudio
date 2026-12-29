@@ -39,3 +39,6 @@ export const CATALOG = [
 ] as const satisfies readonly CharacterDefinition[];
 
 export type CharacterId = (typeof CATALOG)[number]['id'];
+
+/** Same order as the buttons in every character page. */
+export const EMOTIONS = ['Happy', 'Euphoric', 'Surprised', 'Curious', 'Sleepy', 'Sad', 'Embarrassed', 'Angry'] as const;

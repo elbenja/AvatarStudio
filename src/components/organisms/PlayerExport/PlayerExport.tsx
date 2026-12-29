@@ -1,4 +1,6 @@
 import { useEffect, useMemo, useRef, useState, type CSSProperties } from 'react';
+import { puppets } from 'virtual:puppet-library';
+import { jointNames, type PuppetSource } from '../../../avatar/puppet/model';
 import { clipFor, playerData } from '../../../state/puppetPlayer';
 import type { PlayerSettings } from '../../../state/storyboard';
 import type { Sequence } from '../../../state/puppetProject';
@@ -9,6 +11,7 @@ import './PlayerExport.css';
 
 interface Props {
   sequence: Sequence;
+  puppet: PuppetSource;
   aspect: number;
   close: () => void;
   save: (settings: PlayerSettings) => void;
@@ -16,7 +19,9 @@ interface Props {
 
 const modes = { scroll: 'Scroll', tap: 'Click / tap', auto: 'Auto' } as const;
 
-export function PlayerExport({ sequence, aspect, close, save }: Props) {
+export function PlayerExport({ sequence, puppet, aspect, close, save }: Props) {
+  const guide = puppet.name + 'Guide';
+  const names = jointNames(puppet.id);
   const dialog = useRef<HTMLDialogElement>(null);
   const preview = useRef<HTMLDivElement>(null);
   const clip = useMemo(() => clipFor(sequence, aspect), [sequence, aspect]);
@@ -43,18 +48,18 @@ export function PlayerExport({ sequence, aspect, close, save }: Props) {
     setBusy(true);
     setError(false);
     try {
-      const { default: source } = await import('virtual:puppet-player-source');
+      const { default: source } = await puppets[sequence.character].player();
       if (!dialog.current?.open) return;
       const data = playerData({ ...clip, settings });
       const file = new Blob([`"use client";
-// Install three@0.170.0 in your React project. Import AstroGuide from "./AstroGuide".
-// <AstroGuide /> uses your sequence settings. Override mode with "scroll", "tap" or "auto".
-// Pass a React child for the selected HTML anchor, e.g. <AstroGuide><a href="#work">Work</a></AstroGuide>.
+// Install three@0.170.0 in your React project. Import ${guide} from "./${guide}".
+// <${guide} /> uses your sequence settings. Override mode with "scroll", "tap" or "auto".
+// Pass a React child for the selected HTML anchor, e.g. <${guide}><a href="#work">Work</a></${guide}>.
 `, source, `
-const __astroData = ${data};
-const __astroClip = JSON.parse(__astroData.data, (key, value) => key === "image" ? __astroData.images[value] : value);
+const __data = ${data};
+const __clip = JSON.parse(__data.data, (key, value) => key === "image" ? __data.images[value] : value);
 `], { type: 'text/javascript' });
-      download(file, 'AstroGuide.jsx');
+      download(file, guide + '.jsx');
       finish();
     } catch { setError(true); }
     finally { setBusy(false); }
@@ -70,7 +75,7 @@ const __astroClip = JSON.parse(__astroData.data, (key, value) => key === "image"
       <div className="sd-player-demo">
         <div className="sd-player-bounds" style={{ '--aspect': clip.aspect } as CSSProperties}>
           <div className="sd-player-preview" ref={preview}>
-            <PuppetPlayer clip={clip} {...settings}>
+            <PuppetPlayer puppet={puppet} clip={clip} {...settings}>
               <span className="sd-player-anchor">Your link ↗</span>
             </PuppetPlayer>
           </div>
@@ -89,15 +94,15 @@ const __astroClip = JSON.parse(__astroData.data, (key, value) => key === "image"
         <label htmlFor="sd-player-anchor">HTML anchor</label>
         <select id="sd-player-anchor" value={anchor} onChange={e => setSettings({ ...settings, anchor: e.target.value })}>
           <option value="">None</option>
-          <option value="leftHand">Left hand</option>
-          <option value="rightHand">Right hand</option>
+          <option value="leftHand">{names.leftHand}</option>
+          <option value="rightHand">{names.rightHand}</option>
           {[...props].map(([id, name], i) => <option key={id} value={id}>{i + 1} · {name}</option>)}
         </select>
         <p>Attach a link or button to this point.</p>
         <strong>In your React app</strong>
         <code>npm install three@0.170.0</code>
-        <code>{"import AstroGuide from './AstroGuide'"}</code>
-        <code>{anchor ? '<AstroGuide>\n  <a href="#work">Work</a>\n</AstroGuide>' : '<AstroGuide />'}</code>
+        <code>{`import ${guide} from './${guide}'`}</code>
+        <code>{anchor ? `<${guide}>\n  <a href="#work">Work</a>\n</${guide}>` : `<${guide} />`}</code>
       </section>
     </div>
     <footer>

@@ -153,15 +153,33 @@ export function transformAvatarSource(html: string, name: string): string {
 }
 
 // A separate module keeps the editor's manual clock and pose controls out of
-// the public character, including the HTML download. Reuse Astro's sculpt,
-// expression palette, motion curves and post-processing.
+// the public character, including the HTML download.
 export function transformPuppetSource(html: string, name: string): string {
-  let source = transformAvatarSource(html, name);
+  const character = CATALOG.find(c => c.source === name) ?? fail(name, 'unknown puppet');
+  const { id, moveLabel } = character;
+  let source = transformAvatarSource(html, name) +
+    `export const id = '${id}', name = '${character.name}', moveLabel = '${moveLabel}';`;
   const edit = (anchor: string, replacement: string) => {
     if (!source.includes(anchor)) fail(name, `missing puppet anchor: ${anchor}`);
     source = source.replace(anchor, replacement);
   };
+  function replaceUntil(start: string, end: string, replacement: string) {
+    const from = source.indexOf(start), to = source.indexOf(end, from);
+    if (from < 0 || to < 0) fail(name, `missing puppet section: ${start} … ${end}`);
+    source = source.slice(0, from) + replacement + source.slice(to);
+  }
+  if (id === 'pig' || id === 'dog') {
+    source = `import { ${id}Rig } from '/src/avatar/puppet/softRig.ts';\n` + source;
+  }
+  if (id === 'pig') {
+    edit('host.loop(renderer, () => {', 'function tick() {');
+    edit("host.byId('poster')?.classList.add('gone');\n});", "host.byId('poster')?.classList.add('gone');\n}\nhost.loop(renderer, tick);");
+  }
   edit('function tick() {', 'function tick(sample = false) {');
+  if (id !== 'astronaut') {
+    adaptPuppet(id, edit, replaceUntil);
+    return source;
+  }
   edit('km = 1 - Math.exp(-dt * 22)', 'km = sample ? 1 : 0');
   edit('const breathe =', 'if (sample) { const breathe =');
   edit('rig.updateMatrixWorld(true);', 'return; } rig.updateMatrixWorld(true);');
@@ -192,6 +210,103 @@ export function transformPuppetSource(html: string, name: string): string {
   return source;
 }
 
+// Pose sampling runs the original motion curves once. Subsequent draws only
+// update the expression, skin and lighting, leaving edited joints untouched.
+function adaptPuppet(id: string, edit: (anchor: string, replacement: string) => void,
+  replaceUntil: (start: string, end: string, replacement: string) => void) {
+  if (id === 'dog') {
+    edit('const leg = legs[(x<0 ? 0 : 2) + (z>-5.5 ? 0 : 1)];', 'const index = (x<0 ? 0 : 2) + (z>-5.5 ? 0 : 1);');
+    edit('target.set(x,y,z).applyMatrix4(leg.matrix);', 'puppet.deform(target.set(x,y,z), index);');
+    edit('(1-Math.exp(-28*dt))', '(sample ? 1 : 0)');
+    edit('body.position.set(smooth.sway, 25+rise+height, -6);', 'if (sample) {');
+    edit('const wag = Math.tanh', '} const wag = Math.tanh');
+    edit('for (const { side, front, x, z, matrix, contact } of legs) {', 'if (sample) for (const paw of legs) { const { side, front } = paw;');
+    replaceUntil('    const shoulder = 26', '  flexSkin();', `
+      puppet.step(paw, lift, reach);
+    }
+    if (sample) return;
+    shade.visible = !scene.overrideMaterial;
+    puppet.update(!!scene.overrideMaterial);
+    `);
+    edit('host.loop(renderer, tick);', `
+      const puppet = dogRig(rig, body, neck, head, legs);
+      host.model = { ...puppet, fit,
+        draw(emotion, sample, progress) {
+          host.t = progress * 2 * PI / 5.8;
+          phase = progress * 2 * PI;
+          jumpAt = -1;
+          setEmotion(emotion);
+          Object.assign(pose, neutral, poses[emotion]);
+          for (const key in smooth) smooth[key] = 0;
+          mode = sample === 'trot' ? 'walk' : sample;
+          tick(Boolean(sample));
+        }
+      };`);
+    return;
+  }
+
+  edit('km = 1 - Math.exp(-dt * 22)', 'km = sample ? 1 : 0');
+  edit('rig.position.y = y;', 'if (sample) { rig.position.y = y;');
+  const pig = id === 'pig', bear = id === 'bear';
+  const move = bear ? 'skate' : 'walk';
+  if (pig) {
+    edit('  shared.uBounce.value +=', '  } shared.uBounce.value +=');
+    edit('  for (const a of arms) {', '  if (sample) for (const a of arms) {');
+    edit('  for (const f of feet) {', '  if (sample) for (const f of feet) {');
+    edit(`    f.hinge.position.set(f.sx * HEEL.x, HEEL.y + w * LIFT * F.y, HEEL.z + w * stride * F.z);
+    f.hinge.rotation.x = -(f.sx > 0 ? smooth.footR : smooth.footL) + 0.3 * w * F.pitch;`,
+      '    puppet.step(f.sx, w * LIFT * F.y, w * stride * F.z, -(f.sx > 0 ? smooth.footR : smooth.footL) + 0.3 * w * F.pitch);');
+    edit('  // blink', '  if (sample) { upper.position.set(0, HIP, 0); upper.scale.setScalar(1); return; } puppet.update();\n  // blink');
+    edit('shadow.scale.setScalar(1 - air * 0.3);', 'shadow.position.set(rig.position.x, -0.03, rig.position.z); shadow.scale.setScalar(rig.scale.x);');
+  } else {
+    // Use the editor's positive knee angle convention so pinning never flips a shoe.
+    edit('_y.copy(_u).negate();', 'if (facing) _ax.negate(); _y.copy(_u).negate();');
+    edit('  // follow-through:', `    hips.position.copy(hips.pivot);
+      chest.scale.setScalar(1);
+      return;
+    }
+    const chestLean = chest.rotation.z;
+    // follow-through:`);
+    edit('bodyShadow.position.x = rig.position.x + sway * 0.6;', `
+      bodyShadow.position.set(rig.position.x, 0.004, rig.position.z);
+      bodyShadow.scale.setScalar(rig.scale.x);`);
+    if (bear) {
+      edit('const dy = lerp(LOOK_Y, TALK_Y, tw) - controls.target.y;', 'const dy = 0;');
+      replaceUntil('  // pom-pom: a weight', '  // face', '');
+    } else {
+      replaceUntil('  if (!eyes.next &&', '  const open = s =>', '  eyes.shown = want; const gate = 1, shut = 0;\n');
+      const garment = id === 'cat' ? 'jeans' : 'pants';
+      edit('  // shadows', `  // Follow the manually posed ankle, even when stretched.
+        for (const l of legs) {
+          const dir = hips.bind.worldToLocal(l.end.getWorldPosition(_a)).sub(l.upper.position);
+          l.${garment}.scale.y = Math.max(0.72, dir.length() / (LEG1 + LEG2));
+          l.${garment}.quaternion.setFromUnitVectors(DOWN, dir.normalize());
+        }
+        // shadows`);
+      if (id === 'cat') edit('l.out = 0;', 'l.out = 1;');
+    }
+  }
+  edit('host.loop(renderer, tick);', `
+    quality.locked = true;
+    ${pig ? 'const puppet = pigRig(rig, upper, torso, arms, feet);' : ''}
+    ${bear ? 'ice.visible = false;' : ''}
+    host.model = {
+      ${pig ? '...puppet' : 'rig, hips, chest, head, arms, legs'}, fit,
+      draw(emotion, sample, phase) {
+        host.t = phase;
+        POGO.t = -1;
+        setEmotion(emotion);
+        enteredAt = host.t;
+        Object.assign(cur, NEUTRAL, POSES[emotion]);
+        for (const key in smooth) smooth[key] = 0;
+        ${move}.w = sample === '${move}' ? 1 : 0;
+        dance.w = sample === 'dance' ? 1 : 0;
+        ${move}.phase = dance.phase = phase;
+        tick(Boolean(sample));
+      }
+    };`);
+}
+
 export function avatarSource(options: { dir: string }): Plugin {
   const fileOf = (id: string) => {
     const file = CHARACTER_SOURCES[id];
@@ -216,8 +331,8 @@ export function avatarSource(options: { dir: string }): Plugin {
         }));
         return `export default ${JSON.stringify(framing)};`;
       }
-      const puppet = name === 'puppet-astro';
-      const file = fileOf(puppet ? 'astronaut' : name) ?? fail(name, `unknown character; known: ${Object.keys(CHARACTER_SOURCES).join(', ')}`);
+      const puppet = name.startsWith('puppet-');
+      const file = fileOf(puppet ? name.slice('puppet-'.length) : name) ?? fail(name, `unknown character; known: ${Object.keys(CHARACTER_SOURCES).join(', ')}`);
       this.addWatchFile(file);
       const transform = puppet ? transformPuppetSource : transformAvatarSource;
       return transform(fs.readFileSync(file, 'utf8'), path.basename(file));

@@ -1,13 +1,13 @@
 import { expect, it } from 'vitest';
 import { duration, insertPreview, onionPoses, sample, type Frame } from './storyboard';
-import { createProject, loadProject, saveProject, updateBoard } from './puppetProject';
+import { createProject, loadProject, saveProject, switchCharacter, updateBoard } from './puppetProject';
 import type { SceneProp } from './props';
-import type { Pose } from '../avatar/puppet/model';
+import { joints, type Pose } from '../avatar/puppet/model';
 
 function frame(x: number): Frame {
   const pose: Pose = {
     position: [x, 0, 0], eye: [0, 0, x ? -10 : 10], target: [0, 0, 0],
-    rotations: { body: [0, 0, 0, 1] } as Pose['rotations'],
+    rotations: Object.fromEntries(joints.map(k => [k, [0, 0, 0, 1]])) as Pose['rotations'],
     lengths: [1, 1, 1, 1], scale: 1, pins: {}, stretch: false, emotion: 'Neutral',
   };
   return { pose, image: '', hold: 1, seconds: 2, ease: 'Smooth' };
@@ -38,9 +38,9 @@ it('round-trips an editable project with a single embedded copy of the sketch', 
   const project = createProject(board);
   const text = saveProject(project);
   expect(text.match(/c2tldGNo/g)).toHaveLength(1);
-  expect(loadProject(text, board.draft)).toEqual(project);
-  expect(() => loadProject(text.replace('astronaut', 'other'), board.draft)).toThrow();
-  expect(() => loadProject(text.replace('data:image/png;base64,', 'https://'), board.draft)).toThrow();
+  expect(loadProject(text)).toEqual(project);
+  expect(() => loadProject(text.replace('astronaut', 'other'))).toThrow();
+  expect(() => loadProject(text.replace('data:image/png;base64,', 'https://'))).toThrow();
 });
 
 it('keeps common pins during the move without carrying released pins to the next pose', () => {
@@ -119,16 +119,16 @@ it('shares image assets across props and references and validates composition da
   const project = createProject(board);
   const text = saveProject(project);
   expect(text.match(/YmM=/g)).toHaveLength(1);
-  expect(loadProject(text, f.pose)).toEqual(project);
+  expect(loadProject(text)).toEqual(project);
   for (const invalid of [text.replace('1200', '0'), text.replace('Image', 'Other'), text.replace('"asset":0', '"asset":99')]) {
-    expect(() => loadProject(invalid, f.pose)).toThrow();
+    expect(() => loadProject(invalid)).toThrow();
   }
 });
 
 it('opens v1 as one sequence and keeps independent named drafts and notes with shared assets', () => {
   const f = { ...frame(0), image: 'data:image/webp;base64,ZA==' };
   const raw = JSON.stringify({ version: 1, character: 'astronaut', assets: [], draft: f.pose, frames: [f], index: 0 });
-  const original = loadProject(raw, f.pose);
+  const original = loadProject(raw);
   expect(original.sequences[0].frames).toEqual([f]);
   const first = { ...original.sequences[0], name: 'Intro', reference: { image: 'data:image/png;base64,REF', opacity: 50 } };
   const project = { name: 'My portfolio', active: 1, sequences: [first, { ...first, name: 'Work' }] };
@@ -138,9 +138,9 @@ it('opens v1 as one sequence and keeps independent named drafts and notes with s
   expect(first.frames[0].note).toBeUndefined();
   const text = saveProject(next);
   expect(text.match(/REF/g)).toHaveLength(1);
-  expect(loadProject(text, f.pose)).toEqual(next);
+  expect(loadProject(text)).toEqual(next);
   for (const invalid of [text.replace('"active":1', '"active":2'), text.replace('"Point to the screen"', 'false'),
-    text.replace('"name":"Intro"', '"name":null')]) expect(() => loadProject(invalid, f.pose)).toThrow();
+    text.replace('"name":"Intro"', '"name":null')]) expect(() => loadProject(invalid)).toThrow();
 });
 
 it('keeps a directing note on the source capture when inserting at the playhead', () => {
@@ -148,4 +148,22 @@ it('keeps a directing note on the source capture when inserting at the playhead'
   const result = insertPreview(frames, 2, sample(frames, 2), 'image');
   expect(result.frames[0].note).toBe('Raise the hand');
   expect(result.frames[1].note).toBeUndefined();
+});
+
+it('opens v2 Astro sequences and keeps captured rigs separate across character switches', () => {
+  const f = { ...frame(0), image: 'data:image/webp;base64,ZA==' };
+  const sequence = { name: 'Intro', draft: f.pose, frames: [f], index: 0 };
+  const old = loadProject(JSON.stringify({ version: 2, character: 'astronaut', name: 'Portfolio',
+    assets: [], active: 0, sequences: [sequence] }));
+  expect(old.sequences[0].character).toBe('astronaut');
+  const next = switchCharacter(old, 'dog', frame(2).pose);
+  expect(next.active).toBe(1);
+  expect(next.sequences[0]).toBe(old.sequences[0]);
+  expect(next.sequences[1]).toMatchObject({ frames: [], character: 'dog', draft: { position: [2, 0, 0] } });
+  const changed = switchCharacter(next, 'cat', frame(3).pose);
+  expect(changed.sequences).toHaveLength(2);
+  expect(changed.sequences[1].character).toBe('cat');
+  const text = saveProject(changed);
+  expect(loadProject(text)).toEqual(changed);
+  expect(() => loadProject(text.replace('"cat"', '"unknown"'))).toThrow();
 });

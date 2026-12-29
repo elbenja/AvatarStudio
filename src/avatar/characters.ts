@@ -20,5 +20,4 @@ export const CHARACTERS: readonly Character[] = CATALOG.map(({ source, ...charac
 
 export const characterById = (id: CharacterId): Character => CHARACTERS.find((c) => c.id === id) ?? CHARACTERS[0];
 
-/** Same order as the buttons in every character page. */
-export const EMOTIONS = ['Happy', 'Euphoric', 'Surprised', 'Curious', 'Sleepy', 'Sad', 'Embarrassed', 'Angry'] as const;
+export { EMOTIONS } from './catalog';

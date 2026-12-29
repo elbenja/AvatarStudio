@@ -73,7 +73,7 @@ export function Storyboard({ board, edit, capture, time, playing, loading, play,
           {frame && <button type="button" className="sd-story-add" aria-label={time === null ? 'Insert capture after selection' : 'Insert capture at playhead'} disabled={loading} onClick={() => capture(false)}>+</button>}
           {!frame && <div className="sd-story-empty">
             <div aria-hidden="true"><i /><i /><i /></div>
-            <span>Pose Astro and capture your first frame.<br />Capture a second pose to animate between them.</span>
+            <span>Pose your character and capture a frame.<br />Capture a second pose to animate between them.</span>
           </div>}
         </div>
         {frame && <div className="sd-story-options" style={{ visibility: time === null ? undefined : 'hidden' }}>

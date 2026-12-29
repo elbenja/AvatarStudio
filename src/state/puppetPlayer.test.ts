@@ -1,13 +1,13 @@
 import { expect, it } from 'vitest';
 import { createProject, loadProject, saveProject } from './puppetProject';
 import { clipFor, playerData, scrollPose } from './puppetPlayer';
-import type { Pose } from '../avatar/puppet/model';
+import { joints, type Pose } from '../avatar/puppet/model';
 import { transitionPose, type Board, type Frame } from './storyboard';
 
 function frame(x: number): Frame {
   const pose: Pose = {
     position: [x, 0, 0], eye: [0, 1, 10], target: [0, 1, 0], scale: 1,
-    rotations: { body: [0, 0, 0, 1] } as Pose['rotations'], pins: {}, stretch: false,
+    rotations: Object.fromEntries(joints.map(k => [k, [0, 0, 0, 1]])) as Pose['rotations'], pins: {}, stretch: false,
     lengths: [1, 1, 1, 1], emotion: 'Neutral',
     props: [{ id: 'work', kind: 'Image', image: 'data:image/png;base64,YWJj',
       position: [0, 1, 0], rotation: [0, 0, 0, 1], scale: 1 }],
@@ -27,8 +27,8 @@ it('embeds only playback data and shares prop images', () => {
 it('persists sequence playback settings and rejects invalid modes', () => {
   const project = createProject({ ...board, player: { mode: 'tap', idle: true, anchor: 'prop:work' } });
   const raw = saveProject(project);
-  expect(loadProject(raw, board.draft)).toEqual(project);
-  expect(() => loadProject(raw.replace('"tap"', '"unknown"'), board.draft)).toThrow();
+  expect(loadProject(raw)).toEqual(project);
+  expect(() => loadProject(raw.replace('"tap"', '"unknown"'))).toThrow();
 });
 
 it('scrubs in either direction, snaps with reduced motion and handles zero-time sequences', () => {

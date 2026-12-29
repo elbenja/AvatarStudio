@@ -1,13 +1,13 @@
 import { Group, MathUtils, Plane, Raycaster, Vector2, Vector3 } from 'three';
 import { TransformControls } from 'three/addons/controls/TransformControls.js';
-import { createModel, movable, world, type Joint, type Pose } from './model';
+import { createModel, movable, world, type Joint, type Pose, type PuppetSource } from './model';
 
 export type Tool = 'Pose' | 'Move' | 'Rotate' | 'View';
 export type Editor = ReturnType<typeof createEditor>;
 export type Inspection = ReturnType<Editor['inspect']>;
 
-export function createEditor(box: HTMLElement, changed: () => void, commit: (pose: Pose) => void, pick: (id: string) => void) {
-  const model = createModel(box);
+export function createEditor(box: HTMLElement, puppet: PuppetSource, changed: () => void, commit: (pose: Pose) => void, pick: (id: string) => void) {
+  const model = createModel(box, puppet);
   const { renderer, camera, scene, controls } = model.api;
   const canvas = renderer.domElement;
   const transform = new TransformControls(camera, canvas);
@@ -21,8 +21,9 @@ export function createEditor(box: HTMLElement, changed: () => void, commit: (pos
   const point = new Vector3();
   // Offset the end handles toward the palm and sole to separate them from
   // elbows and knees in narrow viewports. The IK target stays at the pivot.
+  const { head, body, foot, hand } = model.offset;
   const offset: Partial<Record<Joint, number>> = {
-    head: 0.77, body: 1.23, leftFoot: -0.18, rightFoot: -0.18, leftHand: -0.12, rightHand: -0.12,
+    head, body, leftFoot: foot, rightFoot: foot, leftHand: hand, rightHand: hand,
   };
   function render() {
     pending = 0;

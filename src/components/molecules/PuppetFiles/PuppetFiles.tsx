@@ -1,4 +1,5 @@
 import { useRef, useState } from 'react';
+import { characterById } from '../../../avatar/characters';
 import type { Editor } from '../../../avatar/puppet/editor';
 import { createProject, loadProject, saveProject, updateBoard, type Project } from '../../../state/puppetProject';
 import { download } from './download';
@@ -31,7 +32,7 @@ export function PuppetFiles({ project, editor, change, loading, present, openPla
   const edit = (patch: Partial<typeof board>) => change(updateBoard(project, { ...board, ...patch }));
   function add(copy: boolean) {
     const name = copy ? board.name.slice(0, 57) + ' copy' : 'Sequence ' + (sequences.length + 1);
-    const next = copy ? { ...board, name } : { ...blank, canvas: board.canvas, name };
+    const next = copy ? { ...board, name } : { ...blank, character: board.character, canvas: board.canvas, name };
     change({ ...project, active: sequences.length, sequences: [...sequences, next] });
   }
   function rename(field: HTMLInputElement, isProject: boolean) {
@@ -48,11 +49,11 @@ export function PuppetFiles({ project, editor, change, loading, present, openPla
     field.value = '';
     setError('');
     try {
-      if (isProject) change(loadProject(await file.text(), editor.model.home));
+      if (isProject) change(loadProject(await file.text()));
       else edit({ reference: { image: await readImage(file), opacity: 40 } });
       panel.current?.hidePopover();
     } catch {
-      setError(isProject ? 'Choose a valid Astro .puppet file.' : 'Choose a PNG, JPEG or WebP image.');
+      setError(isProject ? 'Choose a valid .puppet file.' : 'Choose a PNG, JPEG or WebP image.');
       panel.current?.showPopover();
     }
   }
@@ -93,7 +94,7 @@ export function PuppetFiles({ project, editor, change, loading, present, openPla
       <label>Project<input type="text" key={project.name} defaultValue={project.name} maxLength={64} aria-label="Project name"
         onBlur={e => rename(e.target, true)} onKeyDown={e => { if (e.key === 'Enter') e.currentTarget.blur(); }} /></label>
       <p>Save a copy before switching projects.</p>
-      <Button kind="quiet" label="New project" glyph="plus" onClick={() => { change(createProject(blank)); panel.current?.hidePopover(); }} />
+      <Button kind="quiet" label="New project" glyph="plus" onClick={() => { change(createProject(blank, board.character)); panel.current?.hidePopover(); }} />
       <Button kind="quiet" label="Open project…" glyph="folder" onClick={() => input.current?.click()} />
       <Button kind="quiet" label="Save .puppet" glyph="download" onClick={save} />
       <Button kind="quiet" label="Manage sequences…" glyph="layers" onClick={() => { panel.current?.hidePopover(); manager.current?.showPopover(); }} />
@@ -117,7 +118,7 @@ export function PuppetFiles({ project, editor, change, loading, present, openPla
     </div>
     <div ref={manager} id="sd-sequences" className="sd-puppet-files" popover="auto">
       <strong>{project.name}</strong>
-      {sequences.map((s, i) => <Button key={i} kind="quiet" pressed={i === active} label={s.name}
+      {sequences.map((s, i) => <Button key={i} kind="quiet" pressed={i === active} label={s.name + ' · ' + characterById(s.character).name}
         glyphEnd={i === active ? 'check' : undefined} onClick={() => {
           if (i !== active) change({ ...project, active: i });
           manager.current?.hidePopover();

@@ -1,17 +1,18 @@
 import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { Vector3 } from 'three';
-import { createModel, type Pose } from '../../../avatar/puppet/model';
+import { createModel, type Pose, type PuppetSource } from '../../../avatar/puppet/model';
 import { scrollPose, type Clip } from '../../../state/puppetPlayer';
 import { duration, sample, transitionPose, type PlayerSettings } from '../../../state/storyboard';
 
 interface Props extends Partial<PlayerSettings> {
   clip: Clip;
+  puppet: PuppetSource;
   children?: ReactNode;
   label?: string;
 }
 
-export function PuppetPlayer({ clip, mode = clip.settings.mode, idle = clip.settings.idle,
-  anchor = clip.settings.anchor, children, label = 'Astro' }: Props) {
+export function PuppetPlayer({ clip, puppet, mode = clip.settings.mode, idle = clip.settings.idle,
+  anchor = clip.settings.anchor, children, label = puppet.name }: Props) {
   const track = useRef<HTMLDivElement>(null), box = useRef<HTMLDivElement>(null);
   const sticky = useRef<HTMLDivElement>(null);
   const slot = useRef<HTMLDivElement>(null);
@@ -29,7 +30,7 @@ export function PuppetPlayer({ clip, mode = clip.settings.mode, idle = clip.sett
     // Defer WebGL setup until mount, including in a server-rendered portfolio.
     const start = requestAnimationFrame(async () => {
       try {
-        const view = instance = createModel(box.current!);
+        const view = instance = createModel(box.current!, puppet);
         view.api.controls.enabled = false;
         view.background(color);
         await view.props.prepare({ frames });
@@ -39,7 +40,7 @@ export function PuppetPlayer({ clip, mode = clip.settings.mode, idle = clip.sett
       }
     });
     return () => { live = false; cancelAnimationFrame(start); instance?.dispose(); };
-  }, [frames, color]);
+  }, [frames, color, puppet]);
 
   useEffect(() => {
     if (!model) return;
@@ -60,7 +61,7 @@ export function PuppetPlayer({ clip, mode = clip.settings.mode, idle = clip.sett
         ? view.nodes[anchor] : view.props.get(anchor.slice(5));
       const slotNode = slot.current;
       if (!node) { slotNode.hidden = true; return; }
-      node.localToWorld(point.set(0, anchor.startsWith('prop:') ? 0 : -0.12, 0)).project(view.api.camera);
+      node.localToWorld(point.set(0, anchor.startsWith('prop:') ? 0 : view.offset.hand, 0)).project(view.api.camera);
       slotNode.hidden = Math.max(Math.abs(point.x), Math.abs(point.y), Math.abs(point.z)) > 1;
       slotNode.style.left = (point.x + 1) * 50 + '%';
       slotNode.style.top = (1 - point.y) * 50 + '%';
@@ -157,9 +158,9 @@ export function PuppetPlayer({ clip, mode = clip.settings.mode, idle = clip.sett
         margin: 'auto', aspectRatio: aspect }}>
         <div ref={box} role="img" aria-label={label} style={{ position: 'absolute', inset: 0, pointerEvents: 'none', overflow: 'hidden' }} />
         {!model && <span role="status" style={{ position: 'absolute', inset: 0, display: 'grid', placeItems: 'center' }}>
-          {failed ? 'Unable to load Astro. Check WebGL and images.' : 'Loading Astro…'}</span>}
+          {failed ? 'Unable to load ' + label + '. Check WebGL and images.' : 'Loading ' + label + '…'}</span>}
         {mode !== 'scroll' && frames.length > 1 && <button type="button" disabled={!model}
-          aria-label={mode === 'tap' ? 'Next capture' : 'Play Astro'} onClick={() => activate.current()}
+          aria-label={mode === 'tap' ? 'Next capture' : 'Play ' + label} onClick={() => activate.current()}
           style={{ position: 'absolute', inset: 0, width: '100%', height: '100%', padding: 0, border: 0,
             background: 'transparent', cursor: 'pointer', outlineOffset: -3 }} />}
         {anchor && <div ref={slot} hidden style={{ position: 'absolute', transform: 'translate(-50%, -50%)' }}>{children}</div>}

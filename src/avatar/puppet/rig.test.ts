@@ -1,5 +1,6 @@
 import { expect, it } from 'vitest';
-import { Group, Vector3 } from 'three';
+import { BoxGeometry, Group, Mesh, Vector3 } from 'three';
+import { dogRig, pigRig } from './softRig';
 import { solve, stretchLimb } from './rig';
 
 function limb() {
@@ -41,4 +42,48 @@ it('solves in the rotated and scaled parent space including singular targets', (
     solve(chain, target, target, false);
     expect(chain.end.getWorldPosition(new Vector3()).distanceTo(target)).toBeLessThan(1e-5);
   }
+});
+
+it('keeps the Pipo paw skin on the correct joint through a trot and stretch', () => {
+  const rig = new Group(), body = new Group();
+  new Group().add(rig);
+  rig.add(body);
+  body.position.set(0, 25, -6);
+  const paws = [-1, 1].flatMap(side => [true, false].map(front => ({
+    x: side * (front ? 16 : 19), z: front ? 13 : -24, front, side, contact: new Mesh(),
+  })));
+  const dog = dogRig(rig, body, new Group(), new Group(), paws);
+  const front = dog.arms[0], paw = paws[2];
+  dog.step(paw, 7, 3);
+  for (const ratio of [1, 1.8, 1]) {
+    stretchLimb(front, ratio);
+    dog.update(false);
+    const point = new Vector3(paw.x, 5, paw.z);
+    dog.deform(point, 2);
+    expect(rig.localToWorld(point).distanceTo(front.end.getWorldPosition(new Vector3()))).toBeLessThan(1e-6);
+  }
+  expect(dog.legs[0].end.getWorldPosition(new Vector3()).y).toBeCloseTo(5 * rig.scale.y);
+});
+
+it('restores Chanchito’s continuous sleeve after bending an elbow and stretching', () => {
+  const rig = new Group(), hips = new Group(), torso = new Group();
+  rig.add(hips);
+  torso.position.y = -0.25;
+  hips.add(torso);
+  const fur = () => new Group().add(new Mesh(new BoxGeometry(0.1, 0.5, 0.1).translate(0, -0.25, 0)));
+  const sleeve = fur();
+  const pivot = new Group().add(sleeve);
+  torso.add(fur(), pivot);
+  const position = (sleeve.children[0] as Mesh).geometry.getAttribute('position');
+  const original = position.array.slice();
+  const pig = pigRig(rig, hips, torso, [{ pivot }], []);
+  const arm = pig.arms[0];
+  arm.lower.rotation.x = -1;
+  stretchLimb(arm, 1.5);
+  pig.update();
+  expect(position.array).not.toEqual(original);
+  arm.lower.rotation.x = 0;
+  stretchLimb(arm, 1);
+  pig.update();
+  expect(position.array).toEqual(original);
 });

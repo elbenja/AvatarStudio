@@ -12,7 +12,9 @@ declare module 'virtual:avatar/*' {
   export function boot(host: unknown): void;
 }
 
-declare module 'virtual:puppet-player-source' {
-  const source: string;
-  export default source;
+declare module 'virtual:puppet-library' {
+  export const puppets: Record<import('./catalog').CharacterId, {
+    model(): Promise<import('./puppet/model').PuppetSource>;
+    player(): Promise<{ default: string }>;
+  }>;
 }
