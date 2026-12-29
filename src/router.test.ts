@@ -22,3 +22,10 @@ it('opens every character URL in the studio and gives it a direct route on Verce
   expect(characterFromPath('/get-yours.html')).toBeUndefined();
   expect(characterFromPath('/characters/source/dog.html')).toBeUndefined();
 });
+
+it('serves the puppet workspace without shadowing a character', () => {
+  expect(CATALOG.map(c => c.slug)).not.toContain('puppet');
+  for (const source of ['/puppet', '/puppet/']) {
+    expect(config.rewrites).toContainEqual({ source, destination: '/index.html' });
+  }
+});

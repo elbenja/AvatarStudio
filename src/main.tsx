@@ -7,13 +7,16 @@ import { startAnalytics } from './analytics';
 import { characterFromPath, GET_YOURS_PATH, startRouter } from './router';
 import './styles/global.css';
 
-// Fetch the first character while React mounts, instead of after: the stage would otherwise ask for it last.
-if (location.pathname !== GET_YOURS_PATH) loadAvatar((characterFromPath(location.pathname) ?? CHARACTERS[0]).id);
-startAnalytics();
-startRouter();
-
-createRoot(document.getElementById('root')!).render(
-  <StrictMode>
-    <App />
-  </StrictMode>,
-);
+const root = createRoot(document.getElementById('root')!);
+if (location.pathname.replace(/\/$/, '') === import.meta.env.BASE_URL + 'puppet') {
+  document.title = 'Puppet Studio · Silverdesk Lab';
+  import('./components/pages/PuppetStudio/PuppetStudio').then(({ PuppetStudio }) => {
+    root.render(<StrictMode><PuppetStudio /></StrictMode>);
+  });
+} else {
+  // Fetch the first character while React mounts.
+  if (location.pathname !== GET_YOURS_PATH) loadAvatar((characterFromPath(location.pathname) ?? CHARACTERS[0]).id);
+  startAnalytics();
+  startRouter();
+  root.render(<StrictMode><App /></StrictMode>);
+}

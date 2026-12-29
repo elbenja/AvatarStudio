@@ -1,0 +1,52 @@
+.sd-puppet { display: grid; grid-template-rows: auto minmax(320px, 1fr) auto; height: 100%; font-size: var(--sd-text-md); accent-color: var(--sd-blue); }
+.sd-puppet :is(select,input,button:not(.sd-btn)) { font-family: inherit; font-size: inherit; color: var(--sd-ink); }
+.sd-puppet :is(select,button,input[type=range]) { cursor: pointer; }
+.sd-puppet :disabled { cursor: default; }
+.sd-puppet :disabled:not(.sd-btn) { opacity: 0.42; }
+.sd-puppet > header { display: flex; align-items: center; gap: 12px; background: var(--sd-surface); border-bottom: 1px solid var(--sd-line-strong); padding: 12px 20px; }
+.sd-puppet h1 { font-size: 17px; letter-spacing: -0.04em; font-weight: 600; margin: 0; }
+.sd-puppet header a { color: var(--sd-ink); display: flex; }
+.sd-puppet header a:hover { color: var(--sd-blue); }
+.sd-puppet header span[role=status] { font-size: var(--sd-text-sm); color: var(--sd-muted); padding: 0 16px; border-left: 1px solid var(--sd-line-strong); }
+.sd-puppet header .sd-puppet-alert[role=status] { color: var(--sd-alert); }
+.sd-puppet-history { margin-left: auto; display: flex; gap: 4px; }
+.sd-puppet-history button { width: 34px; height: 34px; display: grid; place-items: center; border-radius: var(--sd-r-tip); border: 0; background: transparent; }
+.sd-puppet-history button:enabled:hover { background: var(--sd-well); }
+.sd-puppet header .sd-btn { font-size: var(--sd-text-md); height: 36px; }
+.sd-puppet-work { position: relative; display: grid; grid-template-columns: minmax(0, 1fr) 292px; grid-template-rows: 100%; }
+.sd-puppet-work--preview .sd-puppet-stage { left: 146px; }
+.sd-puppet-stage { position: relative; min-width: 0; overflow: hidden; background: var(--sd-card-stage); isolation: isolate; }
+.sd-puppet-stage canvas, .sd-puppet-ghost { position: absolute; inset: 0; width: 100%; height: 100%; }
+.sd-puppet-ghost { pointer-events: none; }
+.sd-puppet-stage p[role=alert] { padding: 20px; }
+.sd-puppet-stage [data-joint] { position: absolute; transform: translate(-50%, -50%); border: 0; background: transparent; cursor: grab; width: 30px; height: 30px; display: grid; place-items: center; touch-action: none; border-radius: 50%; }
+.sd-puppet-stage [data-joint]::before { content: ''; border: 2px solid var(--sd-surface); background: var(--sd-blue); border-radius: 50%; width: 13px; height: 13px; box-shadow: var(--sd-shadow-thumb); }
+.sd-puppet-stage [data-joint=body]::before { width: 14px; height: 14px; }
+.sd-puppet-stage [data-joint].sd-pinned::before { background: var(--sd-go); border-radius: 3px; }
+.sd-puppet-stage [data-joint]:is(:hover,[aria-pressed=true])::before { outline: 2px solid var(--sd-blue); box-shadow: 0 0 0 8px var(--sd-blue-halo); }
+.sd-puppet-stage [data-joint]:active { cursor: grabbing; z-index: 1; }
+.sd-puppet-tools, .sd-puppet-camera { position: absolute; display: flex; padding: 4px; gap: 2px; border-radius: var(--sd-r-card); background: var(--sd-surface); box-shadow: var(--sd-shadow-float); }
+.sd-puppet-tools { top: 18px; left: 50%; transform: translateX(-50%); }
+.sd-puppet-camera { bottom: 16px; left: 16px; }
+.sd-puppet-camera select { border: 0; padding: 0 6px; background: transparent; }
+.sd-puppet-tools .sd-btn, .sd-puppet-camera .sd-btn { font-size: var(--sd-text-md); padding: 0 12px; height: 34px; }
+.sd-puppet-tools .sd-btn[aria-pressed=true], .sd-puppet-camera .sd-btn[aria-pressed=true] { color: var(--sd-ink-inverse); background: var(--sd-ink); }
+.sd-puppet-hint { position: absolute; right: 20px; bottom: 30px; color: var(--sd-muted); font-size: var(--sd-text-sm); pointer-events: none; }
+.sd-puppet-toggle.sd-btn { display: none; }
+@media (max-width: 959px) {
+  .sd-puppet-work { grid-template-columns: 1fr; }
+  .sd-puppet-work--preview .sd-puppet-stage { left: 0; }
+  .sd-puppet-hint { display: none; }
+  .sd-puppet .sd-inspector { display: none; position: absolute; right: 0; width: min(292px, 100%); top: 58px; height: calc(100% - 58px); border-radius: var(--sd-r-panel) 0 0 0; box-shadow: var(--sd-shadow-panel); }
+  .sd-puppet-work--open .sd-inspector { display: block; }
+  .sd-puppet-toggle.sd-btn { display: flex; position: absolute; top: 12px; right: 12px; font-size: var(--sd-text-md); height: 40px; }
+  .sd-puppet-tools { top: 12px; left: 12px; transform: none; }
+}
+@media (max-width: 580px) {
+  .sd-puppet > header { gap: 7px; padding: 8px 10px; }
+  .sd-puppet header .sd-btn { font-size: var(--sd-text-sm); padding: 0 8px; }
+  .sd-puppet h1 { font-size: var(--sd-text-base); }
+  .sd-puppet header span[role=status]:not(.sd-puppet-alert), .sd-puppet :is(header,.sd-puppet-tools) .sd-ico { display: none; }
+  .sd-puppet-tools .sd-btn, .sd-puppet-toggle.sd-btn { padding: 0 9px; }
+  .sd-puppet-camera { bottom: 10px; left: 10px; }
+}

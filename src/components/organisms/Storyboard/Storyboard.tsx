@@ -1,0 +1,96 @@
+import { useEffect, useRef } from 'react';
+import { Button } from '../../atoms/Button/Button';
+import { duration, type Board, type Frame } from '../../../state/storyboard';
+import './Storyboard.css';
+
+interface Props {
+  board: Board;
+  edit: (next: Board) => void;
+  capture: (overwrite: boolean) => void;
+  time: number | null;
+  playing: boolean;
+  play: () => void;
+  seek: (seconds: number | null) => void;
+  ghost: number;
+  onGhost: (n: number) => void;
+}
+
+export function Storyboard({ board, edit, capture, time, playing, play, seek, ghost, onGhost }: Props) {
+  const { frames, index } = board;
+  const frame = frames[index], total = duration(frames);
+  const strip = useRef<HTMLDivElement>(null);
+  const dragged = useRef(-1);
+  useEffect(() => {
+    strip.current?.children[index]?.scrollIntoView({ block: 'nearest', inline: 'nearest' });
+  }, [index]);
+  function patch(data: Partial<Frame>) {
+    edit({ ...board, frames: frames.map((f, i) => i === index ? { ...f, ...data } : f) });
+  }
+  function reorder(from: number, to: number) {
+    if (from < 0 || to === from) return;
+    const next = frames.slice();
+    next.splice(to, 0, ...next.splice(from, 1));
+    edit({ ...board, frames: next, index: to, draft: next[to].pose });
+  }
+  const remove = () => {
+    const next = frames.filter((_, i) => i !== index);
+    const at = Math.min(index, next.length - 1);
+    edit({ frames: next, index: at, draft: next[at]?.pose ?? board.draft });
+  };
+  const duplicate = () => {
+    const next = frames.slice();
+    next.splice(index + 1, 0, frame);
+    edit({ frames: next, index: index + 1, draft: frame.pose });
+  };
+  return (
+    <section className="sd-story" aria-label="Storyboard">
+      <div className="sd-story-bar">
+        <strong>Storyboard</strong>
+        <Button kind="quiet" glyph={playing ? 'pause' : 'play'} label={playing ? 'Pause' : 'Play'} onClick={play} disabled={frames.length < 2 || !total} />
+        {time !== null && <Button kind="soft" label="Exit preview" onClick={() => seek(null)} />}
+        <input aria-label="Scrub storyboard" type="range" min="0" max={total} step="0.01" disabled={frames.length < 2 || !total}
+          value={time ?? 0} onChange={e => seek(Number(e.target.value))} />
+        <span className="sd-mono">{time === null ? '' : time.toFixed(1) + ' / '}{total.toFixed(1)}s</span>
+        {frame && time === null && <Button label="Update" kind="soft" onClick={() => capture(true)} />}
+        {time === null && <Button kind="solid" label="Capture" glyph="plus" onClick={() => capture(false)} />}
+      </div>
+      <div className="sd-story-row">
+        <div ref={strip} className="sd-story-strip">
+          {frames.map((f, i) => (
+            <button type="button" key={i} aria-pressed={i === index && time === null} aria-label={'Capture ' + (i + 1)}
+              onClick={() => edit({ ...board, draft: f.pose, index: i })} draggable
+              onDragStart={e => { dragged.current = i; e.dataTransfer.setData('text/plain', String(i)); }}
+              onDragEnd={() => { dragged.current = -1; }} onDragOver={e => e.preventDefault()}
+              onDrop={e => { e.preventDefault(); reorder(dragged.current, i); }}>
+              <img src={f.image} alt="" draggable={false} />
+              <span>{String(i + 1).padStart(2, '0')}</span>
+            </button>
+          ))}
+          {frame && <button type="button" className="sd-story-add" disabled={time !== null} aria-label="Insert capture after selection" onClick={() => capture(false)}>+</button>}
+          {!frame && <div className="sd-story-empty">
+            <div aria-hidden="true"><i /><i /><i /></div>
+            <span>Pose Astro and capture your first frame.<br />Capture a second pose to animate between them.</span>
+          </div>}
+        </div>
+        {frame && <div className="sd-story-options" style={{ visibility: time === null ? undefined : 'hidden' }}>
+          <div>
+            <label>Hold <input type="number" min="0" max="120" step="0.1" aria-label="Hold seconds" title="Hold this pose before moving" value={frame.hold}
+              onChange={e => patch({ hold: Math.min(120, Math.max(0, Number(e.target.value))) })} /> s</label>
+            <label>Move <input type="number" min="0" max="120" step="0.1" aria-label="Transition seconds" title="Time to the next capture" value={frame.seconds}
+              disabled={frame.ease === 'Cut'} onChange={e => patch({ seconds: Math.min(120, Math.max(0, Number(e.target.value))) })} /> s</label>
+            <select aria-label="Transition easing" title="Transition to the next capture" value={frame.ease} onChange={e => patch({ ease: e.target.value as Frame['ease'] })}>
+              <option>Smooth</option><option>Linear</option><option>Cut</option>
+            </select>
+          </div>
+          <div>
+            <button type="button" aria-label="Move capture earlier" onClick={() => reorder(index, index - 1)} disabled={index === 0}>←</button>
+            <button type="button" aria-label="Move capture later" onClick={() => reorder(index, index + 1)} disabled={index === frames.length - 1}>→</button>
+            <button type="button" onClick={duplicate}>Duplicate</button>
+            <button type="button" onClick={remove}>Delete</button>
+            <label>Onion skin <input type="range" min={0} max={80} value={ghost} onChange={e => onGhost(Number(e.target.value))} /></label>
+          </div>
+        </div>}
+      </div>
+    </section>
+  );
+}
