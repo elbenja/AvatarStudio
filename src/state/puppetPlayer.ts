@@ -1,4 +1,5 @@
 import { duration, sample, type Board, type PlaybackFrame, type PlayerSettings } from './storyboard';
+import { imageTable } from './props';
 
 export const defaults: PlayerSettings = { mode: 'scroll', idle: false, anchor: '' };
 
@@ -15,13 +16,9 @@ export type Clip = ReturnType<typeof clipFor>;
 
 // The player needs only the captured poses and the images used on their props.
 export function playerData(clip: Clip) {
-  const images: string[] = [];
-  const data = JSON.stringify(clip, (key, value) => {
-    if (key !== 'image') return value;
-    if (!images.includes(value)) images.push(value);
-    return images.indexOf(value);
-  });
-  return JSON.stringify({ images, data });
+  const { index, images } = imageTable();
+  const data = JSON.stringify(clip, (key, value) => key === 'image' && value ? index(value) : value);
+  return JSON.stringify({ images: images(), data });
 }
 
 export function scrollPose(frames: PlaybackFrame[], progress: number, reduced: boolean) {

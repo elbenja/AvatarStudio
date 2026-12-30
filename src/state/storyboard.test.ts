@@ -1,4 +1,5 @@
 import { expect, it } from 'vitest';
+import { projectReducer } from './usePuppetProject';
 import { duration, insertPreview, onionPoses, sample, type Frame } from './storyboard';
 import { createProject, loadProject, saveProject, switchCharacter, updateBoard } from './puppetProject';
 import type { SceneProp } from './props';
@@ -166,4 +167,36 @@ it('opens v2 Astro sequences and keeps captured rigs separate across character s
   const text = saveProject(changed);
   expect(loadProject(text)).toEqual(changed);
   expect(() => loadProject(text.replace('"cat"', '"unknown"'))).toThrow();
+});
+
+it('preserves captures across rig mounts, undo and redo, then discards redo on a new edit', () => {
+  const f = frame(1);
+  const project = createProject({ draft: f.pose, frames: [f], index: 0 });
+  const original = { project, past: [], future: [] };
+  const mount = { type: 'mount', character: 'dog', home: frame(2).pose } as const;
+  const dog = projectReducer(original, mount);
+  expect(dog.project?.sequences).toHaveLength(2);
+  expect(projectReducer(dog, mount)).toBe(dog);
+  const back = projectReducer(dog, { type: 'undo' });
+  expect(back.project).toBe(project);
+  expect(projectReducer(back, { type: 'redo' })).toEqual(dog);
+  const edited = projectReducer(back, { type: 'pose', draft: frame(3).pose });
+  expect(edited.future).toEqual([]);
+  expect(edited.project?.sequences[0].frames[0]).toBe(f);
+});
+
+it('records image-only edits once and keeps undo history bounded', () => {
+  const draft = frame(0).pose;
+  const photo: SceneProp = { id: 'a', kind: 'Image', image: 'data:image/png;base64,YQ==',
+    position: [0, 0, 0], rotation: [0, 0, 0, 1], scale: 1 };
+  draft.props = [photo];
+  const project = createProject({ draft, frames: [], index: -1 });
+  const state = { project, past: [], future: [] };
+  expect(projectReducer(state, { type: 'pose', draft: structuredClone(draft) })).toBe(state);
+  const changed = { ...draft, props: [{ ...photo, image: 'data:image/png;base64,Yg==' }] };
+  let history = projectReducer(state, { type: 'pose', draft: changed });
+  expect(history.past).toEqual([project]);
+  for (let i = 1; i <= 100; i++) history = projectReducer(history, { type: 'pose', draft: frame(i).pose });
+  expect(history.past).toHaveLength(80);
+  expect(history.past[0].sequences[0].draft.position[0]).toBe(20);
 });

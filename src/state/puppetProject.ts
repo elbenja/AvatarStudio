@@ -1,6 +1,6 @@
 import { joints, type Pose } from '../avatar/puppet/model';
 import { CATALOG, EMOTIONS, type CharacterId } from '../avatar/catalog';
-import { kinds } from './props';
+import { imageTable, kinds } from './props';
 import type { Board, Reference } from './storyboard';
 
 export interface Sequence extends Board { name: string; character: CharacterId }
@@ -33,11 +33,7 @@ export function switchCharacter(project: Project, character: CharacterId, home: 
 
 // Sketches and prop images share a single asset table across all captures.
 export function saveProject(project: Project) {
-  const assets: string[] = [];
-  function asset(url: string) {
-    if (!assets.includes(url)) assets.push(url);
-    return assets.indexOf(url);
-  }
+  const { index: asset, images } = imageTable();
   const encode = (ref?: Reference) => ref && { asset: asset(ref.image), opacity: ref.opacity };
   const pose = (p: Pose) => ({ ...p, props: p.props?.map(prop => 'image' in prop && prop.image
     ? { ...prop, image: undefined, asset: asset(prop.image) } : prop) });
@@ -45,7 +41,7 @@ export function saveProject(project: Project) {
     ...s, draft: pose(s.draft), reference: encode(s.reference),
     frames: s.frames.map(f => ({ ...f, pose: pose(f.pose), reference: encode(f.reference) })),
   }));
-  return JSON.stringify({ version: 3, assets, ...project, sequences });
+  return JSON.stringify({ version: 3, assets: images(), ...project, sequences });
 }
 
 function check(valid: boolean) {

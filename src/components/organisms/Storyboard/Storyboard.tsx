@@ -1,4 +1,4 @@
-import { useEffect, useRef } from 'react';
+import { useEffect, useMemo, useRef } from 'react';
 import { Button } from '../../atoms/Button/Button';
 import { duration, type Board, type Frame, type OnionSettings } from '../../../state/storyboard';
 import './Storyboard.css';
@@ -16,9 +16,17 @@ interface Props {
   onOnion: (settings: OnionSettings) => void;
 }
 
+function reorder(board: Board, edit: Props['edit'], from: number, to: number) {
+  if (from < 0 || to === from) return;
+  const next = board.frames.slice();
+  next.splice(to, 0, ...next.splice(from, 1));
+  edit({ ...board, frames: next, index: to, draft: next[to].pose, reference: next[to].reference });
+}
+
 export function Storyboard({ board, edit, capture, time, playing, loading, play, seek, onion, onOnion }: Props) {
   const { frames, index } = board;
-  const frame = frames[index], total = duration(frames);
+  const frame = frames[index], preview = time !== null;
+  const total = useMemo(() => duration(frames), [frames]);
   const strip = useRef<HTMLDivElement>(null);
   const dragged = useRef(-1);
   useEffect(() => {
@@ -27,12 +35,18 @@ export function Storyboard({ board, edit, capture, time, playing, loading, play,
   function patch(data: Partial<Frame>) {
     edit({ ...board, frames: frames.map((f, i) => i === index ? { ...f, ...data } : f) });
   }
-  function reorder(from: number, to: number) {
-    if (from < 0 || to === from) return;
-    const next = frames.slice();
-    next.splice(to, 0, ...next.splice(from, 1));
-    edit({ ...board, frames: next, index: to, draft: next[to].pose, reference: next[to].reference });
-  }
+  // Scrubbing changes the clock on every frame, but the strip stays the same.
+  const thumbnails = useMemo(() => frames.map((f, i) => (
+    <button type="button" key={i} aria-pressed={i === index && !preview} aria-label={'Capture ' + (i + 1)}
+      onClick={() => edit({ ...board, draft: f.pose, reference: f.reference, index: i })} draggable
+      onDragStart={e => { dragged.current = i; e.dataTransfer.setData('text/plain', String(i)); }}
+      onDragEnd={() => { dragged.current = -1; }} onDragOver={e => e.preventDefault()}
+      onDrop={e => { e.preventDefault(); reorder(board, edit, dragged.current, i); }}>
+      <img src={f.image} alt="" draggable={false} />
+      {f.note && <i aria-label="Has directing note" title={f.note} />}
+      <span>{String(i + 1).padStart(2, '0')}</span>
+    </button>
+  )), [board, edit, frames, index, preview]);
   const remove = () => {
     const next = frames.filter((_, i) => i !== index);
     const at = Math.min(index, next.length - 1);
@@ -59,17 +73,7 @@ export function Storyboard({ board, edit, capture, time, playing, loading, play,
       </div>
       <div className="sd-story-row">
         <div ref={strip} className="sd-story-strip">
-          {frames.map((f, i) => (
-            <button type="button" key={i} aria-pressed={i === index && time === null} aria-label={'Capture ' + (i + 1)}
-              onClick={() => edit({ ...board, draft: f.pose, reference: f.reference, index: i })} draggable
-              onDragStart={e => { dragged.current = i; e.dataTransfer.setData('text/plain', String(i)); }}
-              onDragEnd={() => { dragged.current = -1; }} onDragOver={e => e.preventDefault()}
-              onDrop={e => { e.preventDefault(); reorder(dragged.current, i); }}>
-              <img src={f.image} alt="" draggable={false} />
-              {f.note && <i aria-label="Has directing note" title={f.note} />}
-              <span>{String(i + 1).padStart(2, '0')}</span>
-            </button>
-          ))}
+          {thumbnails}
           {frame && <button type="button" className="sd-story-add" aria-label={time === null ? 'Insert capture after selection' : 'Insert capture at playhead'} disabled={loading} onClick={() => capture(false)}>+</button>}
           {!frame && <div className="sd-story-empty">
             <div aria-hidden="true"><i /><i /><i /></div>
@@ -87,8 +91,8 @@ export function Storyboard({ board, edit, capture, time, playing, loading, play,
             </select>
           </div>
           <div>
-            <button type="button" aria-label="Move capture earlier" onClick={() => reorder(index, index - 1)} disabled={index === 0}>←</button>
-            <button type="button" aria-label="Move capture later" onClick={() => reorder(index, index + 1)} disabled={index === frames.length - 1}>→</button>
+            <button type="button" aria-label="Move capture earlier" onClick={() => reorder(board, edit, index, index - 1)} disabled={index === 0}>←</button>
+            <button type="button" aria-label="Move capture later" onClick={() => reorder(board, edit, index, index + 1)} disabled={index === frames.length - 1}>→</button>
             <button type="button" popoverTarget="sd-story-note">{frame.note ? 'Edit note' : 'Note'}</button>
             <div popover="auto" className="sd-story-note" id="sd-story-note" onBeforeToggle={e => {
               const area = e.currentTarget.querySelector('textarea')!;

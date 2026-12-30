@@ -125,7 +125,8 @@ export function createProps(scene: Scene) {
     layers.delete(id);
   }
   function restore(props: SceneProp[] = []) {
-    for (const id of layers.keys()) if (!props.some(p => p.id === id)) remove(id);
+    const active = new Set(props.map(p => p.id));
+    for (const id of layers.keys()) if (!active.has(id)) remove(id);
     ordered = props.map(p => {
       let layer = layers.get(p.id);
       const img = 'image' in p && p.image ? images.get(p.image) : undefined;

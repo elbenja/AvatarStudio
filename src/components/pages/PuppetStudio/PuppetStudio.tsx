@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState, type CSSProperties } from 'react';
+import { useCallback, useEffect, useRef, useState, type CSSProperties } from 'react';
 import { puppets } from 'virtual:puppet-library';
 import type { CharacterId } from '../../../avatar/catalog';
 import { characterById } from '../../../avatar/characters';
@@ -6,7 +6,8 @@ import { Logo } from '../../molecules/Logo/Logo';
 import { createEditor, type Editor, type Inspection, type Tool } from '../../../avatar/puppet/editor';
 import { chains, movable, jointNames, selectableJoints, type Joint, type OnionLayer, type Pose } from '../../../avatar/puppet/model';
 import { duration, insertPreview, locate, onionPoses, sample, type Board, type OnionSettings } from '../../../state/storyboard';
-import { createProject, loadProject, saveProject, switchCharacter, updateBoard, type Project } from '../../../state/puppetProject';
+import type { Project } from '../../../state/puppetProject';
+import { usePuppetProject } from '../../../state/usePuppetProject';
 import { PuppetFiles } from '../../molecules/PuppetFiles/PuppetFiles';
 import { Button } from '../../atoms/Button/Button';
 import { OrbitLoader } from '../../atoms/OrbitLoader/OrbitLoader';
@@ -21,18 +22,10 @@ import './PuppetStudio.css';
 const handles: Joint[] = ['head', 'body', ...chains.flatMap(([, middle, end]) => [middle, end])];
 const tools = { Pose: 'idle', Move: 'turn', Rotate: 'curve', View: 'image' } as const;
 const panels = ['Character', 'Props', 'Frame'] as const;
-const storage = 'sd-puppet-v3';
-
-function autosave() {
-  try {
-    const raw = localStorage.getItem(storage) ?? localStorage.getItem('sd-puppet-astro-v2') ?? localStorage.getItem('sd-puppet-astro-v1');
-    return { project: raw ? loadProject(raw) : undefined, saved: true };
-  } catch { return { project: undefined, saved: false }; }
-}
 
 export function PuppetStudio() {
   const box = useRef<HTMLDivElement>(null);
-  const [initial] = useState(autosave);
+  const { project, status, dispatch, canUndo, canRedo } = usePuppetProject();
   const [mounted, setEditor] = useState<Editor>();
   const [requested, setRequested] = useState<CharacterId>();
   const [info, setInfo] = useState<Inspection>();
@@ -53,17 +46,13 @@ export function PuppetStudio() {
   const [slide, setSlide] = useState<number>();
   const [playing, setPlaying] = useState(false);
   const [time, setTime] = useState<number | null>(null);
-  const [project, setProject] = useState<Project | undefined>(initial.project);
   const board = project?.sequences[project.active];
-  const current = useRef(initial.project);
   const id = requested ?? board?.character ?? 'astronaut';
   const character = characterById(id);
   const names = jointNames(id);
   const available = selectableJoints(id);
   const joint = available.includes(selected) ? selected : 'body';
   const editor = mounted?.model.puppet.id === id ? mounted : undefined;
-  const past = useRef<Project[]>([]), future = useRef<Project[]>([]);
-  const [saved, setSaved] = useState(initial.saved);
   const preview = time !== null;
   const { previous, next } = board && !preview ? onionPoses(board, onion) : {};
 
@@ -82,10 +71,10 @@ export function PuppetStudio() {
     setPropId(id);
     setTool('Move');
   }
-  function seek(seconds: number | null) {
+  const seek = useCallback((seconds: number | null) => {
     setPlaying(false);
     setTime(seconds);
-  }
+  }, []);
   function step(index: number) {
     if (!board) return;
     const before = board.frames.slice(0, index);
@@ -109,26 +98,19 @@ export function PuppetStudio() {
     if (!playing && (time === null || time >= duration(board.frames))) setTime(0);
     setPlaying(!playing);
   }
-  function show(next: Project) {
-    setRequested(undefined);
-    current.current = next;
-    setProject(next);
+  const edit = useCallback((board: Board) => {
+    dispatch({ type: 'edit', board });
+    seek(null);
+  }, [dispatch, seek]);
+  function changeProject(project: Project) {
+    dispatch({ type: 'change', project });
     seek(null);
   }
-  function edit(board: Board) {
-    if (current.current) changeProject(updateBoard(current.current, board));
-  }
-  function changeProject(next: Project) {
-    if (current.current) past.current = [...past.current.slice(-79), current.current];
-    future.current = [];
-    show(next);
-  }
-  function history(redo: boolean) {
-    const next = (redo ? future : past).current.pop();
-    if (!next || !current.current) return;
-    (redo ? past : future).current.push(current.current);
-    show(next);
-  }
+  const history = useCallback((redo: boolean) => {
+    setRequested(undefined);
+    dispatch({ type: redo ? 'redo' : 'undo' });
+    seek(null);
+  }, [dispatch, seek]);
   useEffect(() => {
     let instance: Editor | undefined;
     let live = true;
@@ -140,14 +122,9 @@ export function PuppetStudio() {
         if (!live) return;
         instance = createEditor(box.current!, puppet, () => {
           if (instance) setInfo(instance.inspect());
-        }, (draft: Pose) => {
-          const prior = current.current?.sequences[current.current.active];
-          if (prior && JSON.stringify(draft) !== JSON.stringify(prior.draft)) edit({ ...prior, draft });
-        }, pick);
-        const draft = instance.model.home;
-        const prior = current.current;
-        if (!prior) show(createProject({ draft, frames: [], index: -1 }, id));
-        else if (prior.sequences[prior.active].character !== id) changeProject(switchCharacter(prior, id, draft));
+        }, (draft: Pose) => dispatch({ type: 'pose', draft }), pick);
+        dispatch({ type: 'mount', character: id, home: instance.model.home });
+        setRequested(undefined);
         setInfo(instance.inspect());
         setEditor(instance);
       } catch (err) {
@@ -158,15 +135,7 @@ export function PuppetStudio() {
       }
     });
     return () => { live = false; cancelAnimationFrame(start); instance?.dispose(); };
-  }, [id]);
-  useEffect(() => {
-    // Leave the previous autosave untouched until the first edit or import.
-    if (!project || (!past.current.length && !future.current.length)) return;
-    try {
-      localStorage.setItem(storage, saveProject(project));
-      setSaved(true);
-    } catch { setSaved(false); }
-  }, [project]);
+  }, [id, dispatch]);
   useEffect(() => {
     editor?.configure(joint, tool, locked, preview, activeId);
   }, [editor, joint, tool, locked, preview, activeId]);
@@ -224,7 +193,7 @@ export function PuppetStudio() {
     }
     window.addEventListener('keydown', key);
     return () => window.removeEventListener('keydown', key);
-  }, [presentation]);
+  }, [presentation, history, seek]);
 
   function capture(overwrite: boolean) {
     if (!board || !editor) return;
@@ -255,10 +224,10 @@ export function PuppetStudio() {
         <h1 className="sd-visually-hidden">Puppet Studio</h1>
         <Logo studio="Puppet Studio" />
         {ready && !preview && <PuppetFiles project={project} editor={editor} change={changeProject} loading={loading} present={present} openPlayer={() => setPlayer(true)} />}
-        {board && <span role="status" className={saved ? '' : 'sd-puppet-alert'}>{saved ? 'Saved locally' : 'Autosave unavailable'}</span>}
+        {board && <span role="status" className={status === 'Autosave unavailable' ? 'sd-puppet-alert' : ''}>{status}</span>}
         <div className="sd-puppet-history">
           {[false, true].map(redo => <button key={String(redo)} aria-label={redo ? 'Redo' : 'Undo'}
-            title={redo ? 'Redo' : 'Undo'} disabled={!(redo ? future : past).current.length} onClick={() => history(redo)}>
+            title={redo ? 'Redo' : 'Undo'} disabled={!(redo ? canRedo : canUndo)} onClick={() => history(redo)}>
             <svg viewBox="0 0 24 24" width="19" height="19" fill="none" stroke="currentColor" strokeLinecap="round" strokeLinejoin="round"
               strokeWidth="1.7" style={{ transform: redo ? 'scaleX(-1)' : '' }}><path d="M9 5 4 10l5 5M4 10h10a6 6 0 0 1 6 6v2"/></svg>
           </button>)}

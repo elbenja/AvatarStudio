@@ -64,10 +64,12 @@ function between(a: Pose, b: Pose, t: number): Pose {
   }
   // Match by identity. New, removed or replaced content switches like expressions.
   const closest = t < 0.5 ? a : b;
+  const other = new Map((closest === a ? b : a).props?.map(p => [p.id, p]));
   const props = closest.props?.map(prop => {
-    const from = a.props?.find(p => p.id === prop.id);
-    const to = b.props?.find(p => p.id === prop.id);
-    if (!from || !to) return prop;
+    const match = other.get(prop.id);
+    if (!match) return prop;
+    const from = closest === a ? prop : match;
+    const to = closest === a ? match : prop;
     return {
       ...prop, position: vector(from.position, to.position).toArray(), scale: mix(from.scale, to.scale),
       rotation: new Quaternion(...from.rotation).slerp(new Quaternion(...to.rotation), t).toArray(),

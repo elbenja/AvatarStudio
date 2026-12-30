@@ -166,7 +166,8 @@ export function createEditor(box: HTMLElement, puppet: PuppetSource, changed: ()
       if (preview) model.hold();
       restoring = false;
       sync();
-      changed();
+      // The inspector is hidden during playback. Refresh it once on exit.
+      if (!preview) changed();
     },
     setAxis(kind: 'rotation' | 'position', axis: number, value: number) {
       const node = model.nodes[selected];
