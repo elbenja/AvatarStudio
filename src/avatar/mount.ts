@@ -12,6 +12,7 @@ const loaders: Record<CharacterId, () => Promise<AvatarModule>> = {
   pig: () => import('virtual:avatar/pig'),
   astronaut: () => import('virtual:avatar/astronaut'),
   dog: () => import('virtual:avatar/dog'),
+  bolt: () => import('virtual:avatar/bolt'),
 };
 
 /** The pages' own body turn toward the pointer at either edge, in radians. */

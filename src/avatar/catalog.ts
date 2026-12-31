@@ -36,6 +36,10 @@ export const CATALOG = [
     id: 'dog', name: 'Pipo', slug: 'pipo', title: 'Pipo the goldendoodle',
     color: '#e78b3e', moveLabel: 'Trot', source: 'pipo-dog-avatar.html',
   },
+  {
+    id: 'bolt', name: 'Bolt', slug: 'bolt', title: 'Bolt, the floating robot',
+    color: '#097e89', moveLabel: 'Float', source: 'bolt-avatar.html',
+  },
 ] as const satisfies readonly CharacterDefinition[];
 
 export type CharacterId = (typeof CATALOG)[number]['id'];

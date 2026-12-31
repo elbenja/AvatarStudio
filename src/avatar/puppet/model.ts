@@ -22,7 +22,7 @@ interface PuppetRig {
   arms: Bones[];
   legs: Bones[];
   fit(): void;
-  draw(emotion: string | null, sample: string | null, phase: number): void;
+  draw(emotion: string | null, sample: string | null, phase: number, lift?: number): void;
   dispose?(): void;
 }
 
@@ -49,6 +49,8 @@ export type XYZ = [number, number, number];
 export type Rotation = [number, number, number, number];
 export interface Pose {
   props?: SceneProp[];
+  /** Bolt's hover offset, separate from any manual translation. */
+  lift?: number;
   position: XYZ;
   scale: number;
   rotations: Record<Joint, Rotation>;
@@ -75,7 +77,7 @@ export function jointNames(id: CharacterId) {
 export function createModel(box: HTMLElement, puppet: PuppetSource) {
   const { id, ui, boot, moveLabel } = puppet;
   const width = id === 'dog' ? 3.85 : 3.25;
-  const height = id === 'bear' ? 5.05 : 4.65;
+  const height = id === 'bear' ? 5.05 : id === 'bolt' ? 5.15 : 4.65;
   const detached = document.createElement('div');
   detached.innerHTML = ui;
   const host = {
@@ -98,6 +100,7 @@ export function createModel(box: HTMLElement, puppet: PuppetSource) {
   const boots = id === 'astronaut' ? limbs.slice(2).map(bootPivot) : [];
   const offset = id === 'dog' ? { head: 0, body: 0.96, hand: -3, foot: -3 }
     : id === 'pig' ? { head: 0.65, body: 0.76, hand: -0.1, foot: -0.1 }
+    : id === 'bolt' ? { head: 0.62, body: 1.36, hand: -0.15, foot: -0.09 }
     : { head: 0.77, body: 1.23, hand: -0.12, foot: -0.18 };
   const nodes = { body: rig, hips, torso: chest, head } as Record<Joint, Group>;
   chains.forEach(([a, b, c], i) => {
@@ -120,12 +123,13 @@ export function createModel(box: HTMLElement, puppet: PuppetSource) {
     camera.updateProjectionMatrix();
   }
   setLens();
-  const center = id === 'astronaut' ? 1.64 : id === 'dog' ? 1.59 : controls.target.y;
+  const center = id === 'astronaut' ? 1.64 : id === 'dog' ? 1.59 : id === 'bolt' ? 1.88 : controls.target.y;
   if (id === 'dog') camera.position.set(-4.1, center + 1.15, 9.55);
   else camera.position.set(1.8, center + 0.71, 10.3);
   controls.target.set(0, center, 0);
   controls.update();
   let pins: Pose['pins'] = {};
+  let lift = 0;
   let stretch = false, emotion = 'Neutral';
 
   function snapshot(): Pose {
@@ -133,6 +137,7 @@ export function createModel(box: HTMLElement, puppet: PuppetSource) {
     for (const k of joints) rotations[k] = nodes[k].quaternion.toArray();
     return {
       props: props.snapshot(),
+      ...(lift ? { lift } : {}),
       position: rig.position.toArray(), scale: rig.scale.x, rotations,
       lengths: limbs.map(l => -l.lower.position.y / l.a),
       pins: { ...pins }, stretch, emotion,
@@ -149,6 +154,7 @@ export function createModel(box: HTMLElement, puppet: PuppetSource) {
     for (const k of joints) nodes[k].quaternion.fromArray(p.rotations[k]);
     limbs.forEach((l, i) => stretchLimb(l, p.lengths[i]));
     pins = { ...p.pins };
+    lift = p.lift ?? 0;
     stretch = p.stretch;
     emotion = p.emotion;
     camera.position.fromArray(p.eye);
@@ -196,9 +202,12 @@ export function createModel(box: HTMLElement, puppet: PuppetSource) {
       const motion = name === moveLabel || name === 'Dance';
       emotion = motion ? 'Neutral' : name;
       model.draw(expression(emotion), motion ? name.toLowerCase() : 'stand', phase);
+      if (id === 'bolt' && name === moveLabel) lift = rig.position.y - home.position[1];
       chest.scale.setScalar(1);
     }
     rig.position.fromArray(before.position);
+    // Replace the previous hover offset so scrubbing never accumulates height.
+    rig.position.y += lift - (before.lift ?? 0);
     rig.scale.setScalar(before.scale);
     rig.quaternion.fromArray(before.rotations.body);
     camera.position.fromArray(before.eye);
@@ -208,7 +217,7 @@ export function createModel(box: HTMLElement, puppet: PuppetSource) {
 
   function draw() {
     boots.forEach(update => update());
-    model.draw(expression(emotion), null, 0);
+    model.draw(expression(emotion), null, 0, lift);
   }
 
   // Render both saved compositions in one pass through the editor state.
@@ -266,7 +275,7 @@ export function createModel(box: HTMLElement, puppet: PuppetSource) {
       if (i >= 0) delete pins[chains[i][2]];
       for (const k of whole && i >= 0 ? chains[i] : [key]) nodes[k].quaternion.fromArray(home.rotations[k]);
       if (whole && i >= 0) stretchLimb(limbs[i], 1);
-      if (key === 'body') { rig.position.set(0, 0, 0); rig.scale.setScalar(1); }
+      if (key === 'body') { rig.position.set(0, 0, 0); rig.scale.setScalar(1); lift = 0; }
       hold();
     },
     mirror(key: Joint) {

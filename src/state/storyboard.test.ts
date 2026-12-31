@@ -25,6 +25,18 @@ it('holds, moves the character and orbits without passing through it', () => {
   expect(frames[0].pose.position[0]).toBe(0);
 });
 
+it('preserves Bolt’s hover through project saves and fades the jets during takeoff and landing', () => {
+  const frames = [0, 1, 2].map(x => ({ ...frame(x), image: 'data:image/webp;base64,ZA==' }));
+  frames[1].pose.lift = 0.56;
+  const project = createProject({ draft: frames[1].pose, index: 1, frames }, 'bolt');
+  const [sequence] = loadProject(saveProject(project)).sequences;
+  expect(sequence.character).toBe('bolt');
+  expect(sequence.draft.lift).toBe(0.56);
+  expect(sample(sequence.frames, 2).lift).toBeCloseTo(0.28);
+  expect(sample(sequence.frames, 5).lift).toBeCloseTo(0.28);
+  expect(sample(sequence.frames, 6).lift).toBeUndefined();
+});
+
 it('cuts immediately after the hold', () => {
   const frames = [frame(0), frame(2)];
   frames[0].ease = 'Cut';

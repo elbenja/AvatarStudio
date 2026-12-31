@@ -77,6 +77,7 @@ function between(a: Pose, b: Pose, t: number): Pose {
   });
   return {
     ...closest, props, pins, rotations, eye: eye.toArray(), target: target.toArray(),
+    ...(a.lift || b.lift ? { lift: mix(a.lift ?? 0, b.lift ?? 0) } : {}),
     position: vector(a.position, b.position).toArray(), scale: mix(a.scale, b.scale),
     lengths: a.lengths.map((length, i) => mix(length, b.lengths[i])),
   };

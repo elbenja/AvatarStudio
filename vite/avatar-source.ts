@@ -176,7 +176,7 @@ export function transformPuppetSource(html: string, name: string): string {
     edit("host.byId('poster')?.classList.add('gone');\n});", "host.byId('poster')?.classList.add('gone');\n}\nhost.loop(renderer, tick);");
   }
   edit('function tick() {', 'function tick(sample = false) {');
-  if (id !== 'astronaut') {
+  if (id !== 'astronaut' && id !== 'bolt') {
     adaptPuppet(id, edit, replaceUntil);
     return source;
   }
@@ -191,21 +191,21 @@ export function transformPuppetSource(html: string, name: string): string {
     quality.locked = true;
     host.model = {
       rig, hips, chest, head, arms, legs, fit,
-      draw(emotion, sample, phase) {
+      draw(emotion, sample, phase, lift = 0) {
         setEmotion(emotion);
         Object.assign(cur, NEUTRAL, POSES[emotion]);
         Object.assign(smooth, MOTION0);
         own = emotion ? 1 : 0;
-        fly.lift = sample === 'float' ? 1 : 0;
+        fly.lift = sample === 'float' ? 1 : lift / FLOAT_Y;
         dance.w = sample === 'dance' ? 1 : 0;
         dance.phase = phase;
         host.t = phase / TEMPO;
         tick(Boolean(sample));
       },
-      dispose() {
+      ${id === 'astronaut' ? `dispose() {
         for (const pass of composer.passes) pass.dispose();
         composer.dispose();
-      }
+      }` : ''}
     };`);
   return source;
 }

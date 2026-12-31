@@ -76,6 +76,7 @@ function decodePose(pose: Pose, assets: string[]) {
     }
   }
   check(tuple(pose.position, 3) && tuple(pose.eye, 3) && tuple(pose.target, 3));
+  if (pose.lift !== undefined) check(Number.isFinite(pose.lift));
   check(Number.isFinite(pose.scale) && pose.scale >= 0.1 && pose.scale <= 5);
   check(tuple(pose.lengths, 4) && pose.lengths.every(n => n >= 0.99999 && n <= 3.00001));
   check(typeof pose.stretch === 'boolean' && ['Neutral', ...EMOTIONS].includes(pose.emotion));
